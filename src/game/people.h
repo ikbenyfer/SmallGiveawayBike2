@@ -22,5 +22,7 @@ int  people_player_style(void);
 void people_set_player_style(int s);
 V3   people_player_pos(void);
 int  people_count(void);
+/* speler zit op/in een voertuig: positie van de heupen-basis en richting; ride = AnimState.ride (0 = uitstappen) */
+void people_set_ride(int ride, V3 pos, float yaw, float speed, float lean);
 
 #endif

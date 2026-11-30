@@ -17,6 +17,8 @@ typedef struct {
     float turn;         /* draaisnelheid (rad/s), voor overhellen */
     int style;          /* WS_* */
     float blend_run;    /* intern: vloeiende overgang lopen <-> rennen */
+    int ride;           /* 0 lopen, 1 fiets (trappen), 2 auto (zitten, handen aan het stuur), 3 motor */
+    float pedal;        /* trapcyclus */
 } AnimState;
 
 typedef struct {

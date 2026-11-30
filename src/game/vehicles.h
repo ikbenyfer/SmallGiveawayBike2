@@ -1,0 +1,32 @@
+/* Voertuigen: auto's, motor en fietsen. Arcade-rijmodel (gewicht, overhellen, remmen, driften),
+ * schade (deuken in de carrosserie, krassen, ruiten die barsten en breken, panelen die loshangen of afvallen,
+ * rook en vuur), lichten (koplampen, remlichten, knipperlichten, zwaailicht). */
+#ifndef SGB_VEHICLES_H
+#define SGB_VEHICLES_H
+
+#include "../core/sgb_math.h"
+#include "../render/renderer.h"
+
+typedef struct {
+    float throttle, brake, steer;   /* -1..1 */
+    int handbrake, horn, lights_toggle, siren_toggle;
+    float look_dx, look_dy;
+} DriveInput;
+
+void vehicles_init(void);
+int  vehicles_spawn(const char *model, V3 pos, float yaw, const float paint[3]);
+void vehicles_update(float dt);
+void vehicles_drive(int id, const DriveInput *in, float dt);
+void vehicles_prepare(const RCamera *cam, float night);
+void vehicles_lights(RPointLight *out, int *n, int max, float night);
+int  vehicles_nearest(V3 pos, float maxdist);
+void vehicles_camera(int id, V3 *pos, V3 *at);
+V3   vehicles_pos(int id);
+float vehicles_yaw(int id);
+float vehicles_speed(int id);
+const char *vehicles_type(int id);   /* "car", "motor", "bike" */
+float vehicles_damage(int id);       /* 0..1 */
+void vehicles_hit(int id, V3 world_point, V3 dir, float strength);   /* schade toebrengen (ook voor tests) */
+int  vehicles_count(void);
+
+#endif

@@ -32,7 +32,10 @@ static struct {
     int win_w, win_h, w, h, aw, ah;
     GLuint empty_vao;
     GLuint p_gbuf, p_shadow, p_ssao, p_blur, p_sun, p_point, p_lum, p_adapt, p_tonemap, p_blit, p_overlay;
-    GLuint p_ssr, p_ssr_comp, p_taa, p_fxaa, p_gbuf_skin, p_shadow_skin;
+    GLuint p_ssr, p_ssr_comp, p_taa, p_fxaa, p_gbuf_skin, p_shadow_skin, p_glass;
+    float time;
+    GLuint p_part, part_vao, part_vbo;
+    int npart;
     GLuint t_bones;
     int bone_rows;
     GLuint fb_ssr, t_ssr, fb_taa[2], t_taa[2], fb_ldr, t_ldr;
@@ -390,6 +393,8 @@ int r_init(const RSettings *s, int win_w, int win_h) {
         {&R.p_fxaa, "fullscreen.vert", "fxaa.frag"},
         {&R.p_gbuf_skin, "gbuffer_skin.vert", "gbuffer.frag"},
         {&R.p_shadow_skin, "shadow_skin.vert", "shadow.frag"},
+        {&R.p_glass, "gbuffer.vert", "glass_fwd.frag"},
+        {&R.p_part, "particle.vert", "particle.frag"},
     };
     int ok = 1;
     for (size_t i = 0; i < sizeof progs / sizeof progs[0]; i++) {
@@ -576,6 +581,12 @@ static int batch_new(int mesh, const RInstance *inst, int n, int cap, int mask, 
     return R.nbatch++;
 }
 
+void r_mesh_update(int mesh, const MeshData *md) {
+    if (mesh < 0 || mesh >= R.nmesh) return;
+    glBindBuffer(GL_ARRAY_BUFFER, R.mesh[mesh].vbo);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(Vtx) * (size_t)md->nv, md->v);
+}
+
 void r_mesh_set_skinned(int mesh) { if (mesh >= 0 && mesh < R.nmesh) R.mesh[mesh].skinned = 1; }
 
 #define BONE_TEX_W (R_MAX_BONES * 3)
@@ -704,6 +715,31 @@ void r_set_lights(const RPointLight *l, int n) {
     if (n > 0) {
         glBindBuffer(GL_ARRAY_BUFFER, R.light_ibuf);
         glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(RPointLight) * (size_t)n, l);
+    }
+}
+
+#define MAX_PART 1024
+void r_set_particles(const RParticle *p, int n) {
+    if (!R.part_vao) {
+        glGenVertexArrays(1, &R.part_vao);
+        glBindVertexArray(R.part_vao);
+        glGenBuffers(1, &R.part_vbo);
+        glBindBuffer(GL_ARRAY_BUFFER, R.part_vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(RParticle) * MAX_PART, NULL, GL_STREAM_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(RParticle), (void *)0);
+        glVertexAttribDivisor(0, 1);
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(RParticle), (void *)28);
+        glVertexAttribDivisor(1, 1);
+        glBindVertexArray(0);
+    }
+    if (n > MAX_PART) n = MAX_PART;
+    R.npart = n;
+    if (n > 0) {
+        glBindBuffer(GL_ARRAY_BUFFER, R.part_vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(RParticle) * MAX_PART, NULL, GL_STREAM_DRAW);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(RParticle) * (size_t)n, p);
     }
 }
 
@@ -880,7 +916,9 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     glCullFace(GL_BACK);
     glUseProgram(R.p_gbuf);
     um4(R.p_gbuf, "uViewProj", &vp);
+    R.time += dt;
     u1f(R.p_gbuf, "uNight", L->night);
+    u1f(R.p_gbuf, "uTime", R.time);
     u3v(R.p_gbuf, "uCamPos", cam->pos);
     u1i(R.p_gbuf, "uMatA", 0);
     u1i(R.p_gbuf, "uMatN", 1);
@@ -986,11 +1024,11 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     glBindSampler(7, 0);
 
     /* 5. puntlichten (additief) */
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, R.fb_g);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, R.fb_hdr);
+    glBlitFramebuffer(0, 0, R.w, R.h, 0, 0, R.w, R.h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, R.fb_hdr);
     if (R.nlights > 0) {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, R.fb_g);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, R.fb_hdr);
-        glBlitFramebuffer(0, 0, R.w, R.h, 0, 0, R.w, R.h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-        glBindFramebuffer(GL_FRAMEBUFFER, R.fb_hdr);
         /* achterkant van de bol, alleen waar de scène ervoor ligt */
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_GEQUAL);
@@ -1057,6 +1095,47 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
         set_sky_uniforms(p, L);
         fullscreen();
         glDisable(GL_BLEND);
+    }
+
+    /* 5d. doorzichtig glas (autoruiten) */
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, R.fb_hdr);
+        glViewport(0, 0, R.w, R.h);
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LEQUAL);
+        glDepthMask(GL_FALSE);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glUseProgram(R.p_glass);
+        um4(R.p_glass, "uViewProj", &vp);
+        u3v(R.p_glass, "uCamPos", cam->pos);
+        u1f(R.p_glass, "uFogDensity", L->fog_density);
+        set_sky_uniforms(R.p_glass, L);
+        for (int i = 0; i < R.nbatch; i++) {
+            GBatch *b = &R.batch[i];
+            if (!(b->mask & R_PASS_FORWARD) || b->n <= 0) continue;
+            glBindVertexArray(b->vao);
+            glDrawElementsInstanced(GL_TRIANGLES, R.mesh[b->mesh].count, GL_UNSIGNED_INT, (void *)0, b->n);
+            R.stats.draw_calls++;
+        }
+        /* deeltjes: zachte billboards, rook gemengd, vuur optellend */
+        if (R.npart > 0) {
+            glUseProgram(R.p_part);
+            um4(R.p_part, "uViewProj", &vp);
+            um4(R.p_part, "uView", &cam->view);
+            bind_tex(0, GL_TEXTURE_2D, R.t_depth);
+            u1i(R.p_part, "uDepth", 0);
+            u2f(R.p_part, "uInvSize", 1.0f / R.w, 1.0f / R.h);
+            um4(R.p_part, "uInvProj", &inv_proj);
+            u3v(R.p_part, "uAmbient", v3add(v3scale(L->sky_horizon, 0.5f), v3scale(L->sun_color, 0.15f * fmaxf(L->sun_dir.y, 0.0f))));
+            glBindVertexArray(R.part_vao);
+            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);   /* voorvermenigvuldigd: rook dekt, vuur telt op */
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, R.npart);
+            R.stats.draw_calls++;
+        }
+        glDisable(GL_BLEND);
+        glDisable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
     }
 
     /* 5c. TAA: mengen met de vorige frames */

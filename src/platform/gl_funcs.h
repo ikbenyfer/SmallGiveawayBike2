@@ -57,6 +57,7 @@ typedef void (APIENTRY *SGBPFN_glEnableVertexAttribArray)(GLuint i);
 typedef void (APIENTRY *SGBPFN_glVertexAttribDivisor)(GLuint i, GLuint divisor);
 typedef void (APIENTRY *SGBPFN_glDrawArrays)(GLenum mode, GLint first, GLsizei count);
 typedef void (APIENTRY *SGBPFN_glDrawElements)(GLenum mode, GLsizei count, GLenum type, const void *idx);
+typedef void (APIENTRY *SGBPFN_glDrawArraysInstanced)(GLenum mode, GLint first, GLsizei count, GLsizei inst);
 typedef void (APIENTRY *SGBPFN_glDrawElementsInstanced)(GLenum mode, GLsizei count, GLenum type, const void *idx, GLsizei inst);
 typedef GLuint (APIENTRY *SGBPFN_glCreateShader)(GLenum type);
 typedef void (APIENTRY *SGBPFN_glDeleteShader)(GLuint s);
@@ -147,6 +148,7 @@ extern SGBPFN_glEnableVertexAttribArray sgb_glEnableVertexAttribArray;
 extern SGBPFN_glVertexAttribDivisor sgb_glVertexAttribDivisor;
 extern SGBPFN_glDrawArrays sgb_glDrawArrays;
 extern SGBPFN_glDrawElements sgb_glDrawElements;
+extern SGBPFN_glDrawArraysInstanced sgb_glDrawArraysInstanced;
 extern SGBPFN_glDrawElementsInstanced sgb_glDrawElementsInstanced;
 extern SGBPFN_glCreateShader sgb_glCreateShader;
 extern SGBPFN_glDeleteShader sgb_glDeleteShader;
@@ -238,6 +240,7 @@ extern SGBPFN_glBlitFramebuffer sgb_glBlitFramebuffer;
 #define glVertexAttribDivisor sgb_glVertexAttribDivisor
 #define glDrawArrays sgb_glDrawArrays
 #define glDrawElements sgb_glDrawElements
+#define glDrawArraysInstanced sgb_glDrawArraysInstanced
 #define glDrawElementsInstanced sgb_glDrawElementsInstanced
 #define glCreateShader sgb_glCreateShader
 #define glDeleteShader sgb_glDeleteShader
@@ -330,6 +333,7 @@ extern SGBPFN_glBlitFramebuffer sgb_glBlitFramebuffer;
     X(glVertexAttribDivisor) \
     X(glDrawArrays) \
     X(glDrawElements) \
+    X(glDrawArraysInstanced) \
     X(glDrawElementsInstanced) \
     X(glCreateShader) \
     X(glDeleteShader) \

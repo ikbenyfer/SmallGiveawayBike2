@@ -1,12 +1,22 @@
 #include "r_mesh.h"
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 void md_free(MeshData *m) {
     free(m->v);
     free(m->idx);
     m->v = NULL; m->idx = NULL;
     m->nv = m->ni = m->cap_v = m->cap_i = 0;
+}
+
+void md_copy(MeshData *d, const MeshData *s) {
+    d->nv = d->cap_v = s->nv;
+    d->ni = d->cap_i = s->ni;
+    d->v = (Vtx *)malloc(sizeof(Vtx) * (size_t)(s->nv > 0 ? s->nv : 1));
+    d->idx = (unsigned *)malloc(sizeof(unsigned) * (size_t)(s->ni > 0 ? s->ni : 1));
+    memcpy(d->v, s->v, sizeof(Vtx) * (size_t)s->nv);
+    memcpy(d->idx, s->idx, sizeof(unsigned) * (size_t)s->ni);
 }
 
 int md_vertex(MeshData *m, float px, float py, float pz, float nx, float ny, float nz, float u, float v) {

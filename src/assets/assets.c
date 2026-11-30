@@ -26,6 +26,9 @@ typedef struct {
     MeshData hair[ASSET_HAIRS];
     AssetSkel *skel;
     int human;
+    int npart;
+    char pname[ASSET_MAX_PARTS][16];
+    MeshData part[ASSET_MAX_PARTS];
     int ok, uploaded;
 } ModelJob;
 
@@ -142,6 +145,16 @@ static void add_tangents(MeshData *md, int v0) {
     free(acc);
 }
 
+/* materialen van voertuigen: speciale lagen 970 + index (de shader kent ze) */
+static int vehicle_mat(const char *n) {
+    static const char *VM[] = {"carpaint", "glass_car", "chrome", "rubber", "plastic_black", "interior", "light_head",
+                               "light_tail", "light_ind", "light_red", "light_blue", "light_taxi", "plate", "rim_dark",
+                               "disc", "caliper", "giveaway_box", "metal_engine"};
+    for (int q = 0; q < (int)(sizeof VM / sizeof VM[0]); q++)
+        if (strcmp(n, VM[q]) == 0) return q;
+    return -1;
+}
+
 static int read_mesh(cgltf_mesh *mesh, const float *world, MeshData *md, int skinned) {
     for (cgltf_size pi = 0; pi < mesh->primitives_count; pi++) {
         cgltf_primitive *pr = &mesh->primitives[pi];
@@ -162,6 +175,7 @@ static int read_mesh(cgltf_mesh *mesh, const float *world, MeshData *md, int ski
             if (strcmp(pr->material->name, "window") == 0) layer = 999.0f;
             else if (strcmp(pr->material->name, "body") == 0) layer = 998.0f;
             else if (strcmp(pr->material->name, "eye") == 0) layer = 997.0f;
+            else if (vehicle_mat(pr->material->name) >= 0) layer = 970.0f + (float)vehicle_mat(pr->material->name);
             else {
                 int l = assets_material(pr->material->name);
                 layer = (float)l;
@@ -258,9 +272,20 @@ static void job_model(void *arg) {
         }
         int lod = -1;
         if (strncmp(nd->name, "LOD", 3) == 0) lod = nd->name[3] - '0';
-        if (lod < 0 || lod > 2) continue;
+        if (lod < 0 || lod > 2) {
+            if (mj->npart < ASSET_MAX_PARTS) {   /* benoemd onderdeel (voertuigen) */
+                snprintf(mj->pname[mj->npart], 16, "%s", nd->name);
+                read_mesh(nd->mesh, world, &mj->part[mj->npart], skinned);
+                mj->npart++;
+            }
+            continue;
+        }
         read_mesh(nd->mesh, world, &mj->md[lod], skinned);
     }
+    /* voertuig: SHELL telt als LOD0 voor de doos */
+    if (mj->md[0].nv == 0)
+        for (int i = 0; i < mj->npart; i++)
+            if (strcmp(mj->pname[i], "SHELL") == 0) md_copy(&mj->md[0], &mj->part[i]);
     cgltf_free(data);
     mj->ok = mj->md[0].nv > 0;
     SDL_AtomicAdd(&A.done_units, 1);
@@ -309,6 +334,24 @@ void assets_start(int quality) {
                 am->human = 1;
                 am->sex = sx[0];
                 am->height = hh;
+                A.nmodel++;
+            }
+            line = strtok(NULL, "\n");
+        }
+        free(txt);
+    }
+    txt = util_read_file(util_path("data/models/vehicles.txt", p, sizeof p), NULL);
+    if (txt) {
+        char *line = strtok(txt, "\n");
+        while (line && A.nmodel < ASSET_MAX_MODELS) {
+            ModelJob *mj = &A.mj[A.nmodel];
+            AssetModel *am = &A.model[A.nmodel];
+            int wr = 330, mass = 1300;
+            if (sscanf(line, "%47s %7s %f %f %f %f %f %f %d %d", mj->name, am->vtype, &am->vdim[0], &am->vdim[1], &am->vdim[2],
+                       &am->track, &am->axle_f, &am->axle_r, &wr, &mass) >= 8) {
+                am->vehicle = 1;
+                am->wheel_r = wr / 1000.0f;
+                am->mass = (float)mass;
                 A.nmodel++;
             }
             line = strtok(NULL, "\n");
@@ -378,7 +421,18 @@ int assets_upload_step(void) {
             for (int h = 0; h < ASSET_HAIRS; h++)
                 if (mj->hair[h].nv > 0) { am->hair[h] = r_mesh_add(&mj->hair[h]); r_mesh_set_skinned(am->hair[h]); }
             am->skel = mj->skel;
+            am->nparts = mj->npart;
+            for (int q = 0; q < mj->npart; q++) {
+                memcpy(am->part_name[q], mj->pname[q], 16);
+                am->part_mesh[q] = r_mesh_add(&mj->part[q]);
+                if (am->vehicle) {   /* CPU-kopie bewaren voor deuken */
+                    am->part_cpu[q] = (MeshData *)calloc(1, sizeof(MeshData));
+                    *am->part_cpu[q] = mj->part[q];
+                    memset(&mj->part[q], 0, sizeof(MeshData));
+                }
+            }
         }
+        for (int q = 0; q < mj->npart; q++) md_free(&mj->part[q]);
         for (int l = 0; l < 3; l++) md_free(&mj->md[l]);
         for (int h = 0; h < ASSET_HAIRS; h++) md_free(&mj->hair[h]);
         A.upl_models++;
@@ -401,5 +455,12 @@ int assets_bone(const AssetSkel *sk, const char *name) {
     if (!sk) return -1;
     for (int i = 0; i < sk->nbones; i++)
         if (strcmp(sk->name[i], name) == 0) return i;
+    return -1;
+}
+
+int assets_part(const AssetModel *m, const char *name) {
+    if (!m) return -1;
+    for (int i = 0; i < m->nparts; i++)
+        if (strcmp(m->part_name[i], name) == 0) return i;
     return -1;
 }

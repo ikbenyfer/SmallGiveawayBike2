@@ -11,6 +11,7 @@ flat in vec4 vEmis;     // emissie-kleur, seed
 flat in float vLayer;   // materiaal-laag van de vertex (-1 = van de instantie, 999 = raam)
 
 uniform float uNight;
+uniform float uTime;
 uniform vec3 uCamPos;
 uniform sampler2DArray uMatA;
 uniform sampler2DArray uMatN;
@@ -256,6 +257,51 @@ void main() {
             metal = 0.0;
             ao = 0.85;
         }
+    } else if (pat == 8 && vLayer > 969.5 && vLayer < 990.0) {
+    // ------------------------------------------------ voertuigen (patroon 8)
+    // instantie: albedo = lakkleur (r < 0: politie zwart/wit), rough = vuil, metal = schade,
+    // emissive = lichtbits (1 koplampen, 2 remmen, 4 knipper links, 8 knipper rechts, 16 zwaailicht)
+        int vm = int(vLayer - 969.5);
+        float bits = vMat.y;
+        bool headl = mod(bits, 2.0) >= 1.0, brake = mod(floor(bits / 2.0), 2.0) >= 1.0;
+        bool indl = mod(floor(bits / 4.0), 2.0) >= 1.0, indr = mod(floor(bits / 8.0), 2.0) >= 1.0;
+        bool siren = mod(floor(bits / 16.0), 2.0) >= 1.0;
+        float blink = step(0.5, fract(uTime * 1.6));
+        float dirt = vAlbedoRough.a, dmg = vMat.x;
+        emis = vec3(0.0);
+        metal = 0.0;
+        ao = 1.0;
+        if (vm == 0) {           // lak: metallic met flakes + blanke lak (benaderd), vuil en krassen
+            vec3 paint = vAlbedoRough.rgb;
+            if (paint.r < 0.0) paint = n.y > 0.55 ? vec3(0.02) : vec3(0.82);   // politie
+            vec3 fl = vec3(hash12(floor(vWorld.xz * 900.0)), hash12(floor(vWorld.yz * 900.0)), hash12(floor(vWorld.xy * 900.0))) - 0.5;
+            n = normalize(n + fl * 0.06);
+            albedo = paint;
+            metal = 0.45;
+            rough = 0.16;
+            float d = dirt * (0.6 + 0.4 * fbm(vWorld.xz * 2.0 + vWorld.y * 3.0)) * smoothstep(1.4, 0.2, vWorld.y + 0.0);
+            albedo = mix(albedo, vec3(0.28, 0.25, 0.2), clamp(d, 0.0, 0.8));
+            rough = mix(rough, 0.75, clamp(d * 1.3, 0.0, 1.0));
+            float scr = step(0.9 - dmg * 0.5, vnoise(vUv * vec2(40.0, 3.0) + vEmis.a)) * step(0.05, dmg);
+            albedo = mix(albedo, vec3(0.55), scr);
+            rough = mix(rough, 0.5, scr);
+        } else if (vm == 1) { albedo = vec3(0.012, 0.014, 0.016); rough = 0.04; }
+        else if (vm == 2) { albedo = vec3(0.92); metal = 1.0; rough = 0.08; }
+        else if (vm == 3) { albedo = vec3(0.025); rough = 0.88; }
+        else if (vm == 4) { albedo = vec3(0.035); rough = 0.55; }
+        else if (vm == 5) { albedo = vec3(0.09, 0.085, 0.08); rough = 0.92; }
+        else if (vm == 6) { albedo = vec3(0.7); rough = 0.05; emis = headl ? vec3(9.0, 8.5, 7.5) : vec3(0.0); }
+        else if (vm == 7) { albedo = vec3(0.35, 0.02, 0.02); rough = 0.1; emis = vec3(1.0, 0.03, 0.02) * ((headl ? 1.2 : 0.0) + (brake ? 5.0 : 0.0)); }
+        else if (vm == 8) { albedo = vec3(0.6, 0.3, 0.02); rough = 0.1; emis = vec3(1.0, 0.45, 0.02) * 6.0 * blink * ((indl || indr) ? 1.0 : 0.0); }
+        else if (vm == 9) { albedo = vec3(0.4, 0.02, 0.02); rough = 0.1; emis = siren ? vec3(12.0, 0.2, 0.1) * blink : vec3(0.0); }
+        else if (vm == 10) { albedo = vec3(0.02, 0.05, 0.4); rough = 0.1; emis = siren ? vec3(0.1, 0.3, 14.0) * (1.0 - blink) : vec3(0.0); }
+        else if (vm == 11) { albedo = vec3(0.9, 0.8, 0.3); rough = 0.3; emis = vec3(1.0, 0.85, 0.35) * (0.4 + 2.0 * uNight); }
+        else if (vm == 12) { albedo = vec3(0.85, 0.83, 0.75); rough = 0.4; }
+        else if (vm == 13) { albedo = vec3(0.09); metal = 0.6; rough = 0.35; }
+        else if (vm == 14) { albedo = vec3(0.5); metal = 1.0; rough = 0.35; }
+        else if (vm == 15) { albedo = vec3(0.5, 0.05, 0.03); rough = 0.35; }
+        else if (vm == 16) { albedo = vec3(0.55, 0.05, 0.04); rough = 0.5; }
+        else { albedo = vec3(0.25); metal = 0.8; rough = 0.45; }
     } else if (window) {
         float lit;
         bool shop = vUv.y < -0.5;   // Blender v 2..3 wordt in glTF -2..-1 (v -> 1 - v)

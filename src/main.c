@@ -22,6 +22,7 @@
 #include "core/util.h"
 #include "game/camera.h"
 #include "game/people.h"
+#include "game/vehicles.h"
 #include "anim/anim.h"
 #include "game/testscene.h"
 #include "platform/gl.h"
@@ -122,7 +123,7 @@ static V3 path_at(float t) {
 }
 
 /* ------------------------------------------------------------------ vaste screenshots */
-typedef struct { const char *name; V3 pos, at; float tod; int overlay, ssr_off, person; } Shot;
+typedef struct { const char *name; V3 pos, at; float tod; int overlay, ssr_off, person, veh; } Shot;
 static const Shot SHOTS[] = {
     {"01_dag_straat", {2, 1.7f, -125}, {0, 9, 0}, 0.0f, 0},
     {"02_dag_overzicht", {-30, 55, -150}, {5, 5, 40}, 0.0f, 0},
@@ -148,6 +149,12 @@ static const Shot SHOTS[] = {
     {"22_voetgangers", {7.0f, 1.7f, -45}, {10.5f, 1.1f, 0}, 0.0f, 0},
     {"23_voetgangers_nacht", {7.0f, 1.7f, -45}, {10.5f, 1.1f, 0}, 2.0f, 0},
     {"24_speler_3e_persoon", {0, 0, 0}, {4, 0, -120}, 0.0f, 0, 0, 2},
+    {"25_auto_34", {6.0f, 1.4f, -183.0f}, {0, 0.7f, -175.0f}, 0.0f, 0, 0, 0, 1},
+    {"26_auto_interieur", {-2.2f, 1.25f, -175.6f}, {0.3f, 0.9f, -174.8f}, 0.0f, 0, 0, 0, 1},
+    {"27_auto_schade", {4.6f, 1.2f, -170.5f}, {0, 0.7f, -175.0f}, 0.0f, 0, 0, 0, 2},
+    {"28_auto_schade_nacht", {4.6f, 1.2f, -170.5f}, {0, 0.7f, -175.0f}, 2.0f, 0, 0, 0, 2},
+    {"29_alle_voertuigen", {-14.0f, 3.5f, -150.0f}, {0, 0.6f, -182.0f}, 0.0f, 0, 0, 0, 3},
+    {"30_fiets", {2.2f, 1.1f, -189.0f}, {0.0f, 0.7f, -186.0f}, 0.0f, 0, 0, 0, 3},
 };
 
 /* ------------------------------------------------------------------ overlay */
@@ -178,7 +185,7 @@ static void draw_overlay(SDL_Window *win, float fps, float ms, float ms_max, flo
     r_text(x, y, s, line, 230, 230, 230); y += lh;
     snprintf(line, sizeof line, "%.120s", r_gl_info());
     r_text(x, y, s * 0.8f, line, 170, 170, 170); y += lh;
-    snprintf(line, sizeof line, "mensen %d   loopstijl %s (G)", people_count(), anim_style_name(people_player_style()));
+    snprintf(line, sizeof line, "mensen %d   voertuigen %d   loopstijl %s (G)   F in-/uitstappen  L lichten  H sirene", people_count(), vehicles_count(), anim_style_name(people_player_style()));
     r_text(x, y, s * 0.8f, line, 200, 200, 200); y += lh;
     r_text(x, y, s * 0.8f, "WASD lopen  SHIFT rennen  +CTRL sprint  SPATIE springen  V 1e persoon  TAB vrije camera  1/2/3 tijd  F5/F6/F7 grafisch", 170, 170, 170);
 }
@@ -253,7 +260,7 @@ int main(int argc, char **argv) {
     FreeCam cam = {{2, 1.8f, -140}, 0, 0, 60.0f * SGB_PI / 180.0f};
     cam_look_at(&cam, v3(2, 1.8f, -140), v3(0, 6, 0));
     float tod = O.tod, tod_target = O.tod;
-    int loaded = 0, overlay = 0, running = 1, free_cam = 0, first_person = 0;
+    int loaded = 0, overlay = 0, running = 1, free_cam = 0, first_person = 0, in_veh = -1, key_lights = 0, key_siren = 0;
     double load_s = 0, last = util_time();
     float fps_acc_t = 0, fps = 0, ms = 0, ms_max = 0, ms_max_acc = 0;
     int fps_acc_n = 0;
@@ -287,6 +294,19 @@ int main(int argc, char **argv) {
                     break;
                 case SDL_SCANCODE_F3: overlay = !overlay; break;
                 case SDL_SCANCODE_TAB: free_cam = !free_cam; break;
+                case SDL_SCANCODE_L: key_lights = 1; break;
+                case SDL_SCANCODE_H: key_siren = 1; break;
+                case SDL_SCANCODE_F:
+                    if (in_veh >= 0) {   /* uitstappen: naast het voertuig */
+                        float y = vehicles_yaw(in_veh);
+                        V3 p = v3add(vehicles_pos(in_veh), v3(-cosf(y) * 1.6f, 0.15f, sinf(y) * 1.6f));
+                        people_set_ride(0, p, y, 0, 0);
+                        people_place_player(p, y, people_player_style(), 1);
+                        in_veh = -1;
+                    } else {
+                        in_veh = vehicles_nearest(people_player_pos(), 3.5f);
+                    }
+                    break;
                 case SDL_SCANCODE_V: first_person = !first_person; break;
                 case SDL_SCANCODE_G: people_set_player_style(people_player_style() + 1); log_msg("loopstijl: %s", anim_style_name(people_player_style())); break;
                 case SDL_SCANCODE_1: tod_target = 0; break;
@@ -337,6 +357,31 @@ int main(int argc, char **argv) {
                 r_set_lut(LD.lut, 32);
                 testscene_upload();
                 people_init(O.bench_sec > 0 || O.shot ? 60 : 60);
+                vehicles_init();
+                {
+                    /* geparkeerd langs de stoep + een rij op het plein voor de shots */
+                    static const char *names[] = {"veh_ardent", "veh_volta_cab", "veh_interceptor", "veh_kestrel_gt"};
+                    static const float cols[][3] = {{0.45f, 0.05f, 0.04f}, {0.85f, 0.62f, 0.05f}, {-1, -1, -1}, {0.06f, 0.12f, 0.30f},
+                                                    {0.55f, 0.55f, 0.58f}, {0.08f, 0.08f, 0.09f}, {0.20f, 0.30f, 0.22f}, {0.70f, 0.68f, 0.62f}};
+                    vehicles_spawn("veh_ardent", v3(0, 0, -175), 0.0f, cols[0]);
+                    vehicles_spawn("veh_volta_cab", v3(-7.5f, 0, -182), 0.4f, cols[1]);
+                    vehicles_spawn("veh_interceptor", v3(7.5f, 0, -182), -0.4f, cols[2]);
+                    vehicles_spawn("veh_kestrel_gt", v3(-14.0f, 0, -175), 0.9f, cols[3]);
+                    float gb[3] = {0.55f, 0.06f, 0.05f}, tr[3] = {0.1f, 0.35f, 0.55f}, mo[3] = {0.1f, 0.1f, 0.12f};
+                    vehicles_spawn("veh_giveaway", v3(0.0f, 0, -186), 1.2f, gb);
+                    vehicles_spawn("veh_trail", v3(1.6f, 0, -187), 1.4f, tr);
+                    vehicles_spawn("veh_rattler", v3(-3.5f, 0, -188), 1.0f, mo);
+                    unsigned rr = 99u;
+                    for (int k = 0; k < 14; k++) {
+                        int side = k & 1;
+                        float z = -140.0f + k * 19.0f + rng_f(&rr) * 4.0f;
+                        if (fabsf(z) < 14) z += 20;
+                        vehicles_spawn(names[(k / 2) % 4 == 2 ? 0 : (k / 2) % 4], v3(side ? 6.6f : -6.6f, 0, z), side ? 0.0f : SGB_PI,
+                                       cols[(k + 3) % 8][0] < 0 ? cols[4] : cols[(k + 3) % 8]);
+                    }
+                    /* speler begint naast de Giveaway Bike II */
+                    people_place_player(v3(1.2f, 0.12f, -184.0f), 3.1f, WS_NORMAL, 1);
+                }
                 loaded = 1;
                 load_s = util_time() - t_start;
                 log_msg("scène klaar: laadtijd %.2f s", load_s);
@@ -355,6 +400,16 @@ int main(int argc, char **argv) {
         if (O.shot) {
             const Shot *s = &SHOTS[shot_i];
             cam_look_at(&cam, s->pos, s->at);
+            if (s->veh == 2 && shot_frame == 0) {   /* schade aan de sedan op het plein */
+                static int hit_done = 0;
+                if (!hit_done) {
+                    hit_done = 1;
+                    vehicles_hit(0, v3(0.9f, 0.7f, -172.9f), v3(-1, 0, -0.2f), 1.0f);
+                    vehicles_hit(0, v3(0.0f, 0.8f, -172.6f), v3(0, -0.2f, -1), 1.3f);
+                    vehicles_hit(0, v3(-0.9f, 0.9f, -175.0f), v3(1, 0, 0), 0.9f);
+                    vehicles_hit(0, v3(0.0f, 0.9f, -172.6f), v3(0, -0.2f, -1), 1.4f);
+                }
+            }
             if (s->person == 1) {   /* speler stilstaand, naar de camera gedraaid */
                 float yaw = atan2f(s->pos.x - s->at.x, s->pos.z - s->at.z);
                 people_place_player(v3(s->at.x, 0.03f, s->at.z), yaw, WS_NORMAL, 1);
@@ -378,6 +433,20 @@ int main(int argc, char **argv) {
             float t = (float)((util_time() - bench_t0) / O.bench_sec);
             V3 p = path_at(t), q = path_at(t + 0.01f);
             cam_look_at(&cam, p, v3add(q, v3(0, -0.05f, 0)));
+        } else if (in_veh >= 0) {
+            const unsigned char *k = SDL_GetKeyboardState(NULL);
+            DriveInput di;
+            memset(&di, 0, sizeof di);
+            di.throttle = (k[SDL_SCANCODE_W] || k[SDL_SCANCODE_UP]) ? 1.0f : 0.0f;
+            di.brake = (k[SDL_SCANCODE_S] || k[SDL_SCANCODE_DOWN]) ? 1.0f : 0.0f;
+            di.steer = ((k[SDL_SCANCODE_D] || k[SDL_SCANCODE_RIGHT]) ? 1.0f : 0.0f) - ((k[SDL_SCANCODE_A] || k[SDL_SCANCODE_LEFT]) ? 1.0f : 0.0f);
+            di.handbrake = k[SDL_SCANCODE_SPACE];
+            di.lights_toggle = key_lights;
+            di.siren_toggle = key_siren;
+            vehicles_drive(in_veh, &di, dt);
+            V3 cp, ca;
+            vehicles_camera(in_veh, &cp, &ca);
+            cam_look_at(&cam, cp, ca);
         } else if (free_cam) {
             const unsigned char *keys = SDL_GetKeyboardState(NULL);
             cam_update(&cam, keys, mdx, mdy, dt);
@@ -398,7 +467,18 @@ int main(int argc, char **argv) {
             people_camera(first_person, &cp, &ca);
             cam_look_at(&cam, cp, ca);
         }
-        if (O.shot || O.bench_sec > 0 || free_cam) people_update(dt, NULL);
+        if (O.shot || O.bench_sec > 0 || free_cam || in_veh >= 0) people_update(dt, NULL);
+        key_lights = key_siren = 0;
+        vehicles_update(dt);
+        if (in_veh >= 0) {
+            /* speler zit op/in het voertuig */
+            const char *ty = vehicles_type(in_veh);
+            float y = vehicles_yaw(in_veh);
+            int car = !strcmp(ty, "car"), bike = !strcmp(ty, "bike");
+            V3 seat = v3add(vehicles_pos(in_veh), car ? v3(cosf(y) * 0.38f + sinf(y) * -0.22f, -0.45f, -sinf(y) * 0.38f + cosf(y) * -0.22f)
+                                                      : v3(sinf(y) * -0.15f, bike ? -0.02f : 0.0f, cosf(y) * -0.15f));
+            people_set_ride(car ? 2 : (bike ? 1 : 3), seat, y, vehicles_speed(in_veh), 0);
+        }
         if (tod < tod_target) tod = fminf(tod + dt * 0.5f, tod_target);
         if (tod > tod_target) tod = fmaxf(tod - dt * 0.5f, tod_target);
 
@@ -406,12 +486,16 @@ int main(int argc, char **argv) {
         testscene_lighting(tod, &lit);
         int nl = 0;
         const RPointLight *lights = testscene_lights(lit.night, &nl);
-        r_set_lights(lights, nl);
+        static RPointLight all_l[1024];
+        memcpy(all_l, lights, sizeof(RPointLight) * (size_t)nl);
+        vehicles_lights(all_l, &nl, 1024, lit.night);
+        r_set_lights(all_l, nl);
         RCamera rc;
         SDL_GL_GetDrawableSize(win, &dw, &dh);
         cam_to_render(&cam, dw, dh, &rc);
         testscene_update(&rc, r_settings()->shadow_dist);
         people_prepare(&rc);
+        vehicles_prepare(&rc, lit.night);
         r_render(&rc, &lit, dt);
 
         /* ---------------- fps */

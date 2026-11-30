@@ -10,6 +10,7 @@
 
 #define ASSET_MAX_BONES 64
 #define ASSET_HAIRS 10
+#define ASSET_MAX_PARTS 16
 
 /* Skelet van een geskind model (in glTF-ruimte: y omhoog, voorkant +z). */
 typedef struct {
@@ -33,6 +34,15 @@ typedef struct {
     int tris[3];
     V3 bmin, bmax;       /* in modelruimte (LOD0) */
     float radius;        /* bol om het midden van de doos */
+    /* voertuigen: losse onderdelen (SHELL, HOOD, TRUNK, DOOR_FL, ..., GLASS, INTERIOR, WHEEL, SHELL_LOD1) */
+    int vehicle;
+    char vtype[8];                     /* car, motor, bike */
+    float vdim[3];                     /* lengte, breedte, hoogte */
+    float track, axle_f, axle_r, wheel_r, mass;
+    int nparts;
+    char part_name[ASSET_MAX_PARTS][16];
+    int part_mesh[ASSET_MAX_PARTS];
+    struct MeshData *part_cpu[ASSET_MAX_PARTS];   /* CPU-kopie (voor deuken) */
 } AssetModel;
 
 void assets_start(int quality);
@@ -43,5 +53,6 @@ const AssetModel *assets_model(int i);
 int  assets_find_model(const char *name);
 int  assets_material(const char *name);   /* laag-index, -1 als onbekend */
 int  assets_bone(const AssetSkel *sk, const char *name);   /* -1 als onbekend */
+int  assets_part(const AssetModel *m, const char *name);   /* index of -1 */
 
 #endif

@@ -68,6 +68,9 @@ typedef struct {
     float color[3], intensity;
 } RPointLight;
 
+/* deeltje: kind 0 = rook/stof, 1 = vuur */
+typedef struct { float pos[3], size, vel[3], life, age, kind; } RParticle;
+
 typedef struct {
     int draw_calls, triangles, lights;
     double vram_mb;        /* geschat: alles wat de renderer zelf alloceert */
@@ -83,7 +86,7 @@ void r_apply_settings(const RSettings *s);
 const RSettings *r_settings(void);
 
 int  r_mesh_add(const MeshData *md);                       /* uploadt; geeft mesh-id */
-enum { R_PASS_GBUF = 1, R_PASS_SHADOW = 2, R_PASS_ALL = 3 };
+enum { R_PASS_GBUF = 1, R_PASS_SHADOW = 2, R_PASS_ALL = 3, R_PASS_FORWARD = 4 };
 int  r_batch_add(int mesh, const RInstance *inst, int n);  /* statische batch (alle passes); geeft batch-id */
 int  r_batch_dynamic(int mesh, int capacity, int pass_mask); /* wordt elk frame gevuld (LOD, culling) */
 void r_batch_update(int batch, const RInstance *inst, int n);
@@ -100,8 +103,10 @@ void r_mat_special(int hair, int skin, int cotton, int denim, int leather);   /*
 #define R_MAX_BONES 64
 #define R_MAX_CHARS 256
 void r_mesh_set_skinned(int mesh);
+void r_mesh_update(int mesh, const MeshData *md);   /* vertices opnieuw uploaden (deuken) */
 void r_set_bones(const float *rows, int nrows);   /* rows: nrows x R_MAX_BONES x 12 floats */
 void r_set_lights(const RPointLight *l, int n);
+void r_set_particles(const RParticle *p, int n);
 void r_set_lut(const unsigned char *rgb, int size);        /* size^3 RGB8 */
 
 void r_render(const RCamera *cam, const RLighting *lit, float dt);

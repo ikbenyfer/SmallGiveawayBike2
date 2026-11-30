@@ -70,6 +70,7 @@ void anim_step(AnimState *st, float dt) {
     st->phase += rate * dt * 2.0f * SGB_PI * (S->cadence * 0.3f + 0.7f);
     if (st->phase > 2.0f * SGB_PI) st->phase -= 2.0f * SGB_PI;
     st->time += dt;
+    if (st->ride == 1) st->pedal += st->speed * dt * 2.2f;
 }
 
 /* draaiing in modelruimte: pitch om +x (rechtop = voorover, omlaag wijzend = naar achteren),
@@ -128,10 +129,30 @@ void anim_pose(const AssetSkel *sk, const AnimRig *rig, const AnimState *st, flo
                     ADD(B_FING0 + side * 15 + f * 3 + k, rot3(0, 0, in * curl));
                 }
         }
+        if (st->ride) {
+            /* zitten: alles overschrijven met een zit-/rijhouding */
+            for (int i = 0; i < ASSET_MAX_BONES; i++) add[i] = q_ident();
+            float lean_f = st->ride == 1 ? 0.35f : (st->ride == 3 ? 0.3f : 0.05f);
+            ADD(B_SPINE1, rot3(lean_f * 0.5f, 0, 0));
+            ADD(B_SPINE2, rot3(lean_f * 0.3f, 0, 0));
+            ADD(B_NECK, rot3(-lean_f * 0.6f, 0, 0));
+            for (int side = 0; side < 2; side++) {
+                float in = side == 0 ? -1.0f : 1.0f;
+                int th = side == 0 ? B_THIGH_L : B_THIGH_R, ca = side == 0 ? B_CALF_L : B_CALF_R;
+                int ua = side == 0 ? B_UARM_L : B_UARM_R, fa = side == 0 ? B_FARM_L : B_FARM_R;
+                float pd = st->ride == 1 ? sinf(st->pedal + (side ? SGB_PI : 0.0f)) : 0.0f;
+                float hip = st->ride == 2 ? 1.45f : 1.15f + 0.35f * pd;
+                float kn = st->ride == 2 ? 1.25f : 1.25f + 0.45f * pd;
+                ADD(th, rot3(-hip, 0, in * (st->ride == 3 ? -0.12f : 0.0f)));
+                ADD(ca, rot3(kn, 0, 0));
+                ADD(ua, rot3(st->ride == 2 ? -0.75f : -0.95f, 0, in * 0.42f));
+                ADD(fa, rot3(st->ride == 2 ? -0.55f : -0.25f, 0, 0));
+            }
+        }
 #undef ADD
 #undef BI
         float bounce = (S->bounce * (1 - run) + 0.06f * run) * mv;
-        root_off = v3(0, -bounce * (1.0f - fabsf(c)) * 0.5f + bounce * 0.25f - 0.02f * mv, 0);
+        root_off = st->ride ? v3(0, 0, 0) : v3(0, -bounce * (1.0f - fabsf(c)) * 0.5f + bounce * 0.25f - 0.02f * mv, 0);
     }
     /* posen in modelruimte: D_kind = D_ouder * delta; de gewrichten volgen de draaiing van de ouder */
     Quat acc[ASSET_MAX_BONES];

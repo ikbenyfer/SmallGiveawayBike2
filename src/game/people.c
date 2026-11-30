@@ -261,3 +261,15 @@ int people_player_style(void) { return P.p[0].an.style; }
 void people_set_player_style(int s) { P.p[0].an.style = s % WS_COUNT; }
 V3 people_player_pos(void) { return P.p[0].pos; }
 int people_count(void) { return P.n; }
+
+void people_set_ride(int ride, V3 pos, float yaw, float speed, float lean) {
+    if (!P.ready) return;
+    Person *pl = &P.p[0];
+    pl->an.ride = ride;
+    if (!ride) { pl->an.speed = 0; return; }
+    pl->pos = pos;
+    pl->yaw = yaw;
+    pl->an.speed = fabsf(speed);
+    pl->vy = 0;
+    (void)lean;
+}
