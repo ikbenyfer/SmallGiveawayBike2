@@ -155,8 +155,11 @@ jobs:
       - name: Compileren
         run: |
           mkdir -p build
-          gcc -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-missing-field-initializers             -DNDEBUG -DSGB_VERSION="\"$(tr -d ' 
-' < VERSION)\"" $(sdl2-config --cflags) -Ithird_party             src/main.c src/core/*.c src/platform/*.c src/render/*.c src/game/*.c src/assets/*.c src/anim/*.c src/audio/*.c             -o build/SmallGiveawayBike2 $(sdl2-config --libs) -lm -lpthread 2>&1 | tee build/deck_compile.log
+          VER=$(tr -d ' \r\n' < VERSION)
+          gcc -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-missing-field-initializers \
+            -DNDEBUG -DSGB_VERSION="\"$VER\"" $(sdl2-config --cflags) -Ithird_party \
+            src/main.c src/core/*.c src/platform/*.c src/render/*.c src/game/*.c src/assets/*.c src/anim/*.c src/audio/*.c \
+            -o build/SmallGiveawayBike2 $(sdl2-config --libs) -lm -lpthread 2>&1 | tee build/deck_compile.log
           test -x build/SmallGiveawayBike2
 
       - name: Pakket maken
