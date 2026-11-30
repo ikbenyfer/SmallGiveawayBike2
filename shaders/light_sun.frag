@@ -191,9 +191,12 @@ void main() {
     vec3 irr = mix(uGround, mix(uSkyHorizon, uSkyZenith, 0.5), N.y * 0.5 + 0.5);
     col += diff_c * irr * ao;
     vec3 R = reflect(-V, N);
-    vec3 env = mix(sky_color(R, false), irr, rough);
+    // naar beneden reflecteert de grond (donker, met het licht van de zon erop), naar boven de lucht
+    vec3 ground_refl = uGround * (0.35 + 0.4 * max(uSunDir.y, 0.0));
+    vec3 env = mix(ground_refl, sky_color(R, false), smoothstep(-0.15, 0.15, R.y));
+    env = mix(env, irr, rough);
     float spec_occ = clamp(pow(NoV + ao, exp2(-16.0 * a - 1.0)) - 1.0 + ao, 0.0, 1.0);
-    col += env * env_brdf(f0, rough, NoV) * spec_occ * smoothstep(-0.3, 0.2, R.y);
+    col += env * env_brdf(f0, rough, NoV) * spec_occ;
 
     col += E;
 

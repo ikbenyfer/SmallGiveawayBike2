@@ -123,7 +123,7 @@ typedef struct { const char *name; V3 pos, at; float tod; int overlay; } Shot;
 static const Shot SHOTS[] = {
     {"01_dag_straat", {2, 1.7f, -125}, {0, 9, 0}, 0.0f, 0},
     {"02_dag_overzicht", {-30, 55, -150}, {5, 5, 40}, 0.0f, 0},
-    {"03_dag_bollen", {0, 3.2f, -186}, {0, 1, -172}, 0.0f, 0},
+    {"03_dag_bollen", {0, 4.0f, -195}, {0, 0.5f, -172}, 0.0f, 0},
     {"04_dag_schaduw_ao", {10.5f, 2.0f, -159}, {14.5f, 0.8f, -167}, 0.0f, 0},
     {"05_schemer", {-4, 25, -140}, {6, 12, 40}, 1.0f, 0},
     {"06_nacht_straat", {2.5f, 1.8f, -70}, {0, 4, 20}, 2.0f, 0},

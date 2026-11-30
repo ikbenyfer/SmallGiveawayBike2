@@ -59,9 +59,13 @@ void main() {
                 rough = 0.06;
                 metal = 0.0;
                 ao = 1.0;
-                float lit = step(0.45, h) * uNight;
-                vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(0.75, 0.85, 1.0), step(0.85, h));
-                emis += warm * lit * (0.6 + 1.8 * hash12(cell * 1.7 + 3.1));
+                float lit = step(0.58, h) * uNight;
+                vec3 warm = mix(vec3(1.0, 0.68, 0.38), vec3(0.70, 0.80, 1.0), step(0.9, h));
+                // gordijnen / kamerdiepte: ongelijk licht binnen het raam
+                vec2 wf = (f - vec2(0.2, 0.25)) / vec2(0.6, 0.6);
+                float room = 0.55 + 0.45 * smoothstep(0.0, 0.6, wf.y) * (0.6 + 0.4 * vnoise(wf * 3.0 + cell));
+                emis += warm * lit * room * (0.12 + 0.45 * hash12(cell * 1.7 + 3.1));
+                rough = mix(rough, 0.3, lit);
             }
         } else {
             albedo *= 0.7;     // dak

@@ -40,7 +40,7 @@ static RInstance *add(int mesh, M4 model, float r, float g, float b, float rough
 
 /* doos die op de grond staat: midden (x, z), maten (sx, sy, sz), onderkant op y0 */
 static RInstance *box(float x, float y0, float z, float sx, float sy, float sz, float r, float g, float b, float rough, int pat) {
-    M4 m = m4_mul(m4_translate(v3(x, y0 + sy * 0.5f, z)), m4_scale(v3(sx, sy, sz)));
+    M4 m = m4_mul(m4_translate(v3(x, y0, z)), m4_scale(v3(sx, sy, sz)));   /* mesh staat al op y = 0 */
     return add(MESH_BOX, m, r, g, b, rough, 0, pat);
 }
 
@@ -75,7 +75,8 @@ static void building(unsigned *rng, float x, float z, float w, float d, float h)
     box(x, h, z, w + 0.4f, 0.6f, d + 0.4f, c[0] * 0.8f, c[1] * 0.8f, c[2] * 0.8f, 0.9f, 4);
     if (rng_f(rng) < 0.7f) box(x + rng_range(rng, -w * 0.2f, w * 0.2f), h + 0.6f, z, w * 0.35f, 3.0f, d * 0.3f, 0.4f, 0.4f, 0.4f, 0.9f, 4);
     /* neon-bord aan de straatkant */
-    if (rng_f(rng) < 0.55f) {
+    int nsigns = 1 + (rng_f(rng) < 0.6f);
+    for (int sgn = 0; sgn < nsigns; sgn++) {
         static const float neon[5][3] = {{1.0f, 0.15f, 0.55f}, {0.15f, 0.8f, 1.0f}, {0.3f, 1.0f, 0.35f}, {1.0f, 0.55f, 0.1f}, {0.7f, 0.3f, 1.0f}};
         const float *n = neon[rng_next(rng) % 5];
         float side = x > 0 ? -1.0f : 1.0f;
@@ -98,7 +99,7 @@ static void build_job(void *unused) {
 
     unsigned rng = 12345u;
     /* grond */
-    add(MESH_PLANE, m4_scale(v3(1200, 1, 1200)), 0.30f, 0.29f, 0.27f, 0.95f, 0, 4);
+    add(MESH_PLANE, m4_scale(v3(1200, 1, 1200)), 0.17f, 0.17f, 0.16f, 0.95f, 0, 4);
     /* hoofdstraat (z) en dwarsstraat (x) */
     box(0, 0, 90, 16, 0.03f, 520, 0.11f, 0.11f, 0.115f, 0.75f, 1);
     box(0, 0, 0, 320, 0.032f, 16, 0.11f, 0.11f, 0.115f, 0.75f, 1);
@@ -154,6 +155,7 @@ static void build_job(void *unused) {
     for (float x = -150; x < 150; x += 18) {
         if (x > -16 && x < 16) continue;
         street_lamp(x, 8.7f, 1);
+        street_lamp(x + 9, -8.7f, -1);
     }
 
     /* tunnel (eye adaptation): 80 m lang, donker binnen */
@@ -180,6 +182,10 @@ static void build_job(void *unused) {
             if (row == 0) add(MESH_SPHERE, m, 0.65f, 0.08f, 0.06f, rough, 0.0f, 0);
             else add(MESH_SPHERE, m, 0.95f, 0.72f, 0.38f, rough, 1.0f, 0);
         }
+    for (int i = 0; i < 4; i++) {
+        street_lamp(-27.0f + i * 18.0f, pz + 18.0f, 1);
+        street_lamp(-18.0f + i * 18.0f, pz - 18.0f, -1);
+    }
     /* kisten en een bank voor schaduw en AO */
     box(14, 0.12f, pz + 8, 1.2f, 1.2f, 1.2f, 0.45f, 0.32f, 0.2f, 0.8f, 0);
     box(15.3f, 0.12f, pz + 8.3f, 1.2f, 1.2f, 1.2f, 0.45f, 0.32f, 0.2f, 0.8f, 0);
@@ -217,7 +223,7 @@ typedef struct { V3 sun, sun_col, zen, hor, gnd, fog; float fog_d, night; } Tod;
 
 static const Tod TODS[3] = {
     /* dag: zon hoog, warm wit, lichte blauwgrijze waas */
-    {{0.42f, 0.72f, 0.55f}, {8.5f, 7.9f, 6.9f}, {0.30f, 0.50f, 0.95f}, {0.75f, 0.82f, 0.92f}, {0.35f, 0.32f, 0.28f}, {0.62f, 0.68f, 0.76f}, 0.0030f, 0.0f},
+    {{0.42f, 0.72f, 0.55f}, {8.5f, 7.9f, 6.9f}, {0.26f, 0.45f, 0.88f}, {0.62f, 0.70f, 0.82f}, {0.30f, 0.28f, 0.25f}, {0.50f, 0.57f, 0.66f}, 0.0020f, 0.0f},
     /* schemer: lage oranje zon, ramen gaan aan */
     {{-0.85f, 0.10f, 0.30f}, {5.0f, 2.4f, 1.1f}, {0.12f, 0.17f, 0.36f}, {0.95f, 0.52f, 0.30f}, {0.12f, 0.10f, 0.09f}, {0.55f, 0.42f, 0.38f}, 0.0045f, 0.65f},
     /* nacht: zwak blauw maanlicht, alle lampen aan */
