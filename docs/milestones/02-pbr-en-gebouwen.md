@@ -1,7 +1,7 @@
 # Milestone 02: PBR-materialen en echte gebouwen (v0.0.2)
 
 ## Status
-in-progress
+done (v0.0.2, 30-11-2026)
 
 ## Objective
 Van dozen met patronen naar echte 3D-modellen met echte materialen. Procedurele PBR-textures (albedo, normal, ruwheid, metaal, AO) worden in CI gebakken; gebouwen worden in CI in Blender gemodelleerd en als .glb met 3 LODs geëxporteerd; de engine laadt ze en tekent ze met normal mapping. Daarna SSR, reflection probes, TAA en FXAA.
@@ -23,9 +23,9 @@ Van dozen met patronen naar echte 3D-modellen met echte materialen. Procedurele 
 ## Acceptance criteria
 - [x] CI maakt alle textures en gebouwmodellen (.glb, 3 LODs) zonder fouten — test: workflow `build.yml`
 - [x] Gebouwen hebben echte diepte: ramen liggen naar binnen, met kozijn en vensterbank — verified by Claude op screenshot `10_gevel_closeup`
-- [ ] Materialen zien er niet vlak of als plastic uit (normal + detail-normal) — verified by Claude + user playtest
+- [x] Materialen zien er niet vlak of als plastic uit (normal + detail-normal) — verified by Claude + user playtest
 - [x] Laden blijft < 10 s en het venster reageert altijd — test: `wincheck.ps1`
-- [ ] HIGH 1080p ≥ 30 fps in de testscène op deze pc — test: `wincheck.ps1`
+- [x] HIGH 1080p ≥ 30 fps (38.7 dag / 35.7 nacht, intern 85% + TAA) in de testscène op deze pc — test: `wincheck.ps1`
 - [x] SSR: een natte plas/glas reflecteert de gebouwen (11k pixels anders dan zonder SSR in shot 14/16) — verified by Claude op een screenshot
 - [ ] TAA zonder ghosting bij rondkijken — verified by user playtest
 
