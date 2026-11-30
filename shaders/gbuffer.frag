@@ -165,6 +165,7 @@ void main() {
     bool human = pat == 7;
     float skinflag = 0.0;
     if (human && uHasMats != 0) {
+        vec2 Z = vec2(vUv1.x, 1.0 - vUv1.y);   // glTF spiegelt v (v -> 1 - v): terugdraaien
         emis = vec3(0.0);
         float code = vMat.y;
         int shirt = int(mod(code, 3.0));
@@ -174,7 +175,7 @@ void main() {
         vec3 nm = vec3(0.0, 0.0, 1.0), orm = vec3(1.0, 0.6, 0.0);
         if (vLayer > 996.5 && vLayer < 997.5) {
             // oog: oogwit, iris met strepen, pupil, natte glans
-            vec2 e = vec2(vUv1.x - 20.0, vUv1.y);
+            vec2 e = vec2(Z.x - 20.0, Z.y);
             float r = length(e);
             vec3 irisc = eyec == 0 ? vec3(0.18, 0.10, 0.05) : eyec == 1 ? vec3(0.08, 0.16, 0.30) : eyec == 2 ? vec3(0.16, 0.20, 0.10) : vec3(0.05, 0.03, 0.02);
             float streak = 0.75 + 0.25 * sin(atan(e.y, e.x) * 23.0);
@@ -186,16 +187,16 @@ void main() {
         } else if (vLayer > 997.5 && vLayer < 998.5) {
             // lichaam: zone kiest huid of kleding
             int zone = 0;   // 0 huid, 1 shirt, 2 broek, 3 schoenen
-            bool face = vUv1.x > 9.5 && vUv1.x < 19.0;
+            bool face = Z.x > 9.5 && Z.x < 19.0;
             if (face) zone = 0;
-            else if (vUv1.x >= 0.0) {                                  // arm
+            else if (Z.x >= 0.0) {                                  // arm
                 float sleeve = shirt == 0 ? -1.0 : shirt == 1 ? 0.36 : 0.96;
-                zone = vUv1.x < sleeve ? 1 : 0;
-            } else if (vUv1.y >= 0.0) {                                // been
+                zone = Z.x < sleeve ? 1 : 0;
+            } else if (Z.y >= 0.0) {                                // been
                 float leg = pants == 0 ? 0.42 : 0.86;
-                zone = vUv1.y > 0.87 ? 3 : (vUv1.y < leg ? 2 : 0);
+                zone = Z.y > 0.87 ? 3 : (Z.y < leg ? 2 : 0);
             } else {                                                   // romp: shirt boven de riem
-                float zn = -vUv1.y - 1.0;
+                float zn = -Z.y - 1.0;
                 zone = zn < 0.585 ? 2 : (zn > 0.825 ? 0 : 1);
                 if (shirt == 0 && zn > 0.79) zone = 0;
             }
@@ -206,7 +207,7 @@ void main() {
                 rough = orm.g;
                 skinflag = 1.0;
                 if (face) {
-                    vec2 f = vec2(vUv1.x - 10.0, vUv1.y);
+                    vec2 f = vec2(Z.x - 10.0, Z.y);
                     float ax = abs(f.x);
                     // wenkbrauwen
                     float brow = smoothstep(0.014, 0.0, abs(f.y - (0.245 - 3.0 * (ax - 0.105) * (ax - 0.105)))) * step(0.045, ax) * step(ax, 0.17);
@@ -244,7 +245,7 @@ void main() {
         } else if (uHairLayer >= 0) {
             // haar: kap (dekkend) of kaarten (alpha)
             vec3 hc = hair_color(vMat.x);
-            if (vUv1.x > 30.5) {
+            if (Z.x > 30.5) {
                 vec4 A = tex_layer(uHairLayer, vUv, nm, orm);
                 if (A.a < 0.45) discard;
                 albedo = A.rgb * hc * 1.6;
