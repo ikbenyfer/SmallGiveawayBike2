@@ -8,3 +8,5 @@
 /data/textures/
 /data/models/
 /shots/
+__pycache__/
+*.pyc

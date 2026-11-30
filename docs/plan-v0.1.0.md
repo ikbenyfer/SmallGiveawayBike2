@@ -6,7 +6,7 @@ Status: **goedgekeurd** op 30-11-2026 ("ja begin maar"). Stad: **Big Giveaway Ci
 
 | Wat | Keuze |
 |---|---|
-| Map | `Downloads\max 5gb\Small Giveaway Bike II` (deze map) |
+| Map | de projectmap (deze repo) |
 | Repo | `ikbenyfer/SmallGiveawayBike2`, **privé**; openbaar alleen na jouw ja |
 | Taal / engine | C11, eigen engine, OpenGL 3.3 core (4.x-extra's alleen als de kaart het kan) |
 | Libraries (CI haalt ze op) | SDL2 (zlib), cgltf (MIT), stb_image + stb_image_write (public domain), dr_mp3 (public domain / MIT-0) voor de Kokoro-stemmen, glad-loader (gegenereerd, MIT/public domain). Alles in `CREDITS.md`. |
@@ -120,6 +120,6 @@ Verplichte screenshotreeks voor v0.1.0: natte straten met reflecties · nacht me
 ## 6. Wat ik van jou nodig heb / open punten
 
 1. **"Ja"** op dit plan (of aanpassingen).
-2. **Kokoro**: de stemmen worden lokaal op deze pc gemaakt met de kit uit deel 1 (`Downloads\zach\kit`), net als in deel 1, en de mp3's worden gecommit. CI kan Kokoro niet draaien zonder het model te downloaden. Akkoord?
+2. **Kokoro**: de stemmen worden lokaal op deze pc gemaakt met een lokale Kokoro-installatie, net als in deel 1, en de mp3's worden gecommit. CI kan Kokoro niet draaien zonder het model te downloaden. Akkoord?
 3. **Namen** (besloten): de stad heet **Big Giveaway City**, met wijken als Freebie Heights, Raffle Row, Prize Docks, Bonus Park en Jackpot Bridge. Zie `gameplan.md`.
 4. **Pc-versie van deel 1-saves**: hoort niet in v0.1.0, gaat naar de backlog.

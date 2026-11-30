@@ -1,32 +1,33 @@
 ﻿<#
-  Installeert de launcher van Small Giveaway Bike II op deze pc:
-  kopieert hem naar %LOCALAPPDATA%\SmallGiveawayBike2\launcher en zet een snelkoppeling op het bureaublad
-  en in het startmenu. Daarna start je het spel altijd via die snelkoppeling; updates gaan vanzelf.
+  Installeert de Small Giveaway Bike-launcher (deel 1 en 2) op deze pc:
+  kopieert hem naar %LOCALAPPDATA%\SmallGiveawayBikeLauncher en zet een snelkoppeling op het bureaublad
+  en in het startmenu. Daarna start je de spellen altijd via die snelkoppeling; updates gaan vanzelf.
 
     powershell -ExecutionPolicy Bypass -File tools\launcher\install_launcher.ps1
 #>
 $ErrorActionPreference = "Stop"
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Root = Join-Path $env:LOCALAPPDATA "SmallGiveawayBike2"
-$Dst  = Join-Path $Root "launcher"
+$Dst  = Join-Path $env:LOCALAPPDATA "SmallGiveawayBikeLauncher"
 New-Item -ItemType Directory -Force $Dst | Out-Null
-Copy-Item (Join-Path $Here "launcher.ps1") $Dst -Force
-$repoRoot = Resolve-Path (Join-Path $Here "..\..")
-$logo = Join-Path $repoRoot "assets\logo_ii.png"
-if (Test-Path $logo) { Copy-Item $logo (Join-Path $Dst "logo.png") -Force }
-$ico = Join-Path $Here "app.ico"
-if (Test-Path $ico) { Copy-Item $ico $Dst -Force }
+foreach ($f in @("launcher.ps1", "app.ico", "logo1.png", "logo2.png")) {
+    $src = Join-Path $Here $f
+    if (Test-Path $src) { Copy-Item $src $Dst -Force }
+}
 
 $ps = Join-Path $env:WINDIR "System32\WindowsPowerShell\v1.0\powershell.exe"
-$args = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + (Join-Path $Dst "launcher.ps1") + '"'
+$arg = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + (Join-Path $Dst "launcher.ps1") + '"'
 $sh = New-Object -ComObject WScript.Shell
-foreach ($dir in @([Environment]::GetFolderPath("Desktop"), (Join-Path ([Environment]::GetFolderPath("Programs")) ""))) {
-    $lnk = $sh.CreateShortcut((Join-Path $dir "Small Giveaway Bike II.lnk"))
+foreach ($dir in @([Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("Programs"))) {
+    $old = Join-Path $dir "Small Giveaway Bike II.lnk"          # oude launcher (alleen deel 2)
+    if (Test-Path $old) { Remove-Item $old -Force }
+    $lnk = $sh.CreateShortcut((Join-Path $dir "Small Giveaway Bike.lnk"))
     $lnk.TargetPath = $ps
-    $lnk.Arguments = $args
+    $lnk.Arguments = $arg
     $lnk.WorkingDirectory = $Dst
     if (Test-Path (Join-Path $Dst "app.ico")) { $lnk.IconLocation = (Join-Path $Dst "app.ico") }
-    $lnk.Description = "Small Giveaway Bike II (werkt zichzelf bij)"
+    $lnk.Description = "Small Giveaway Bike 1 en 2 (werkt zichzelf bij)"
     $lnk.Save()
 }
-Write-Host "Launcher geïnstalleerd in $Dst; snelkoppeling op het bureaublad en in het startmenu."
+$oldDir = Join-Path $env:LOCALAPPDATA "SmallGiveawayBike2\launcher"
+if (Test-Path $oldDir) { Remove-Item -Recurse -Force $oldDir }
+Write-Host "Launcher geïnstalleerd in $Dst; snelkoppeling 'Small Giveaway Bike' op het bureaublad en in het startmenu."

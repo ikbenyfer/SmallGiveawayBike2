@@ -35,7 +35,14 @@ Een eerste speelbare versie: één stuk van de stad met drie missies. Nog geen v
 - Gemeten prestaties staan in de release-notes.
 
 ## Spelen
-Download `SmallGiveawayBike2-Windows.zip` uit de nieuwste release, pak hem uit en start `SmallGiveawayBike2.exe`. De besturing staat in `LEESMIJ.txt`.
+- **Windows, met launcher (aanbevolen):** download de repo (of alleen `tools/launcher`) en start
+  `powershell -ExecutionPolicy Bypass -File tools\launcher\install_launcher.ps1`. Daarna staat **Small Giveaway Bike**
+  op je bureaublad: de launcher installeert deel 1 en deel 2 en werkt ze vanzelf bij.
+- **Windows, los:** download `SmallGiveawayBike2-Windows.zip` uit de nieuwste release, pak hem uit en start `SmallGiveawayBike2.exe`.
+- **Steam Deck:** download `SmallGiveawayBike2-SteamDeck.tar.gz`, pak hem uit in de bureaubladmodus en dubbelklik op
+  "Installeer op Steam Deck". Het spel komt dan in je Steam-bibliotheek. Zie `LEESMIJ-SteamDeck.txt`.
+
+Besturing staat in `LEESMIJ.txt`.
 
 ## Ontwikkelen
 Zie `AGENTS.md` (werkwijze), `docs/` (plan, gameplan, techniek, mijlpalen) en `CREDITS.md` (libraries en licenties).

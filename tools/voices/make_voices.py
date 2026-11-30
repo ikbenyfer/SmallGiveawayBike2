@@ -3,14 +3,14 @@
 Kokoro spreekt geen Nederlands: de stemmen zijn Engels, de ondertitels in het spel Nederlands.
 Uitvoer: assets/voice/<sleutel>.mp3 (wordt gecommit; CI kan Kokoro niet draaien zonder het model te downloaden).
 
-    <kit>/.venv/Scripts/python tools/voices/make_voices.py
+    SGB_KOKORO=<map met het model> python tools/voices/make_voices.py
 """
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-KIT = os.environ.get('SGB_KOKORO', os.path.join(os.path.expanduser('~'), 'Downloads', 'zach', 'kit', 'models'))
+KIT = os.environ.get('SGB_KOKORO', 'kokoro-models')   # map met kokoro-v1.0.onnx en voices-v1.0.bin
 OUT = os.path.join(ROOT, 'assets', 'voice')
 
 # spreker -> (Kokoro-stem, snelheid)
