@@ -153,6 +153,9 @@ def car_profile(spec, u):
         hw *= 1.0 - 0.22 * (1 - u / 0.07) ** 2.4
     if u > 0.93:
         hw *= 1.0 - 0.16 * ((u - 0.93) / 0.07) ** 2.4
+    # bij neus en kont zakt de bovenkant onder de gordellijn: dan de gordellijn mee laten zakken,
+    # anders vouwt de zijkant terug (zwarte wiggen = je ziet de binnenkant)
+    belt = min(belt, top - 0.035)
     return bot, belt, top, hw
 
 
