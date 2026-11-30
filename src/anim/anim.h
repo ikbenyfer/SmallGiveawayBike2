@@ -1,0 +1,33 @@
+/* Procedurele animatie voor mensen: lopen, rennen, sprinten, stilstaan (ademen), springen en vallen,
+ * met de 9 loopstijlen uit deel 1. Werkt op elk skelet uit tools/blender/humans.py (botten op naam).
+ * Conventie (zie humans.py): draaien om de lokale x-as van een bot = naar voren buigen. */
+#ifndef SGB_ANIM_H
+#define SGB_ANIM_H
+
+#include "../assets/assets.h"
+
+enum { WS_NORMAL, WS_RELAXED, WS_ATHLETIC, WS_SWAGGER, WS_CATWALK, WS_TOUGH, WS_SNEAK, WS_ROBOT, WS_ZOMBIE, WS_COUNT };
+
+typedef struct {
+    float speed;        /* m/s over de grond */
+    float phase;        /* loopcyclus (radialen), wordt door anim_step bijgewerkt */
+    float air;          /* 0 = op de grond, 1 = in de lucht (springen/vallen) */
+    float fall;         /* 0..1: vallen (armen uit) */
+    float time;         /* voor ademen en knipperen */
+    float turn;         /* draaisnelheid (rad/s), voor overhellen */
+    int style;          /* WS_* */
+    float blend_run;    /* intern: vloeiende overgang lopen <-> rennen */
+} AnimState;
+
+typedef struct {
+    int ok;
+    int b[64];          /* index per rol (zie anim.c) */
+} AnimRig;
+
+const char *anim_style_name(int s);
+void anim_rig(const AssetSkel *sk, AnimRig *rig);
+void anim_step(AnimState *st, float dt);
+/* Berekent de bot-matrices (R_MAX_BONES x 12 floats: rijen van 3x4, modelruimte x inverse bind). */
+void anim_pose(const AssetSkel *sk, const AnimRig *rig, const AnimState *st, float *rows);
+
+#endif

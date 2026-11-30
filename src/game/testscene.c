@@ -18,7 +18,7 @@ enum { MESH_PLANE, MESH_BOX, MESH_SPHERE, MESH_CYL, MESH_COUNT };
 #define MAX_KIND 64
 
 typedef struct { char name[48], kind[16]; float w, d; } BKind;
-typedef struct { int kind; M4 m; V3 c; } Place;
+typedef struct { int kind; M4 m; V3 c; float hx, hz; } Place;
 
 static struct {
     MeshData md[MESH_COUNT];
@@ -125,6 +125,8 @@ static void row_of_buildings(unsigned *rng, int along_z, float from, float to, f
         p->kind = k;
         p->m = m4_mul(m4_translate(c), m4_rot_y(face));
         p->c = c;
+        p->hx = along_z ? d * 0.5f : w * 0.5f;
+        p->hz = along_z ? w * 0.5f : d * 0.5f;
         if (rng_f(rng) < 0.6f && strcmp(bk->kind, "rowhouse") != 0) {
             if (along_z) neon_sign(rng, side * front, mid, -side, w * 0.5f);
         }
@@ -351,6 +353,16 @@ void testscene_update(const RCamera *cam, float shadow_dist) {
 }
 
 int testscene_lamp_count(void) { return S.nlamps; }
+
+int testscene_blocked(float x, float z, float r) {
+    for (int i = 0; i < S.nplace; i++) {
+        const Place *p = &S.place[i];
+        if (fabsf(x - p->c.x) < p->hx + r && fabsf(z - p->c.z) < p->hz + r) return 1;
+    }
+    /* tunnelwanden */
+    if (z > 160 && z < 240 && fabsf(fabsf(x) - 9.2f) < 0.6f + r) return 1;
+    return 0;
+}
 
 /* ------------------------------------------------------------------ tijd van de dag */
 typedef struct { V3 sun, sun_col, zen, hor, gnd, fog; float fog_d, night; } Tod;

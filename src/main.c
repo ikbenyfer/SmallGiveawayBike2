@@ -21,6 +21,8 @@
 #include "core/sgb_math.h"
 #include "core/util.h"
 #include "game/camera.h"
+#include "game/people.h"
+#include "anim/anim.h"
 #include "game/testscene.h"
 #include "platform/gl.h"
 #include "render/r_grade.h"
@@ -120,7 +122,7 @@ static V3 path_at(float t) {
 }
 
 /* ------------------------------------------------------------------ vaste screenshots */
-typedef struct { const char *name; V3 pos, at; float tod; int overlay, ssr_off; } Shot;
+typedef struct { const char *name; V3 pos, at; float tod; int overlay, ssr_off, person; } Shot;
 static const Shot SHOTS[] = {
     {"01_dag_straat", {2, 1.7f, -125}, {0, 9, 0}, 0.0f, 0},
     {"02_dag_overzicht", {-30, 55, -150}, {5, 5, 40}, 0.0f, 0},
@@ -140,6 +142,12 @@ static const Shot SHOTS[] = {
     {"16_zonder_ssr", {1.5f, 1.6f, -40}, {0, 0.5f, -10}, 0.0f, 0, 1},
     {"17_etalages", {-3.0f, 1.8f, 60}, {13, 2.0f, 78}, 0.0f, 0},
     {"18_etalages_nacht", {-3.0f, 1.8f, 60}, {13, 2.0f, 78}, 2.0f, 0},
+    {"19_gezicht", {3.25f, 1.69f, -99.32f}, {3.0f, 1.67f, -100.0f}, 0.0f, 0, 0, 1},
+    {"20_gezicht_zij", {3.62f, 1.70f, -99.75f}, {3.0f, 1.67f, -100.0f}, 0.0f, 0, 0, 1},
+    {"21_lichaam", {3.9f, 1.15f, -97.4f}, {3.0f, 0.95f, -100.0f}, 0.0f, 0, 0, 1},
+    {"22_voetgangers", {7.0f, 1.7f, -45}, {10.5f, 1.1f, 0}, 0.0f, 0},
+    {"23_voetgangers_nacht", {7.0f, 1.7f, -45}, {10.5f, 1.1f, 0}, 2.0f, 0},
+    {"24_speler_3e_persoon", {0, 0, 0}, {4, 0, -120}, 0.0f, 0, 0, 2},
 };
 
 /* ------------------------------------------------------------------ overlay */
@@ -150,7 +158,7 @@ static void draw_overlay(SDL_Window *win, float fps, float ms, float ms_max, flo
     SDL_GL_GetDrawableSize(win, &w, &h);
     char line[256];
     float x = 12, y = 12, s = 2.0f, lh = 20;
-    r_text_panel(6, 6, 760, lh * 9 + 12);
+    r_text_panel(6, 6, 860, lh * 10 + 12);
     snprintf(line, sizeof line, "SMALL GIVEAWAY BIKE II  v%s   kwaliteit: %s", SGB_VERSION, rs_name(rs->quality));
     r_text(x, y, s, line, 255, 210, 120); y += lh;
     snprintf(line, sizeof line, "FPS %.1f   frametijd %.2f ms (max %.1f)", fps, ms, ms_max);
@@ -170,7 +178,9 @@ static void draw_overlay(SDL_Window *win, float fps, float ms, float ms_max, flo
     r_text(x, y, s, line, 230, 230, 230); y += lh;
     snprintf(line, sizeof line, "%.120s", r_gl_info());
     r_text(x, y, s * 0.8f, line, 170, 170, 170); y += lh;
-    r_text(x, y, s * 0.8f, "WASD/QE + muis: vliegen  SHIFT snel  1/2/3 dag/schemer/nacht  F5 kwaliteit  F6 AA  F7 SSR  F3 overlay  F11 scherm  F12 foto", 170, 170, 170);
+    snprintf(line, sizeof line, "mensen %d   loopstijl %s (G)", people_count(), anim_style_name(people_player_style()));
+    r_text(x, y, s * 0.8f, line, 200, 200, 200); y += lh;
+    r_text(x, y, s * 0.8f, "WASD lopen  SHIFT rennen  +CTRL sprint  SPATIE springen  V 1e persoon  TAB vrije camera  1/2/3 tijd  F5/F6/F7 grafisch", 170, 170, 170);
 }
 
 static void save_png(const char *path) {
@@ -243,7 +253,7 @@ int main(int argc, char **argv) {
     FreeCam cam = {{2, 1.8f, -140}, 0, 0, 60.0f * SGB_PI / 180.0f};
     cam_look_at(&cam, v3(2, 1.8f, -140), v3(0, 6, 0));
     float tod = O.tod, tod_target = O.tod;
-    int loaded = 0, overlay = 0, running = 1;
+    int loaded = 0, overlay = 0, running = 1, free_cam = 0, first_person = 0;
     double load_s = 0, last = util_time();
     float fps_acc_t = 0, fps = 0, ms = 0, ms_max = 0, ms_max_acc = 0;
     int fps_acc_n = 0;
@@ -276,6 +286,9 @@ int main(int argc, char **argv) {
                     if (mouse_look) { mouse_look = 0; SDL_SetRelativeMouseMode(SDL_FALSE); } else running = 0;
                     break;
                 case SDL_SCANCODE_F3: overlay = !overlay; break;
+                case SDL_SCANCODE_TAB: free_cam = !free_cam; break;
+                case SDL_SCANCODE_V: first_person = !first_person; break;
+                case SDL_SCANCODE_G: people_set_player_style(people_player_style() + 1); log_msg("loopstijl: %s", anim_style_name(people_player_style())); break;
                 case SDL_SCANCODE_1: tod_target = 0; break;
                 case SDL_SCANCODE_2: tod_target = 1; break;
                 case SDL_SCANCODE_3: tod_target = 2; break;
@@ -323,6 +336,7 @@ int main(int argc, char **argv) {
             if (assets_ok && job_done(&LD.jobs) && testscene_ready()) {
                 r_set_lut(LD.lut, 32);
                 testscene_upload();
+                people_init(O.bench_sec > 0 || O.shot ? 60 : 60);
                 loaded = 1;
                 load_s = util_time() - t_start;
                 log_msg("scène klaar: laadtijd %.2f s", load_s);
@@ -341,6 +355,15 @@ int main(int argc, char **argv) {
         if (O.shot) {
             const Shot *s = &SHOTS[shot_i];
             cam_look_at(&cam, s->pos, s->at);
+            if (s->person == 1) {   /* speler stilstaand, naar de camera gedraaid */
+                float yaw = atan2f(s->pos.x - s->at.x, s->pos.z - s->at.z);
+                people_place_player(v3(s->at.x, 0.03f, s->at.z), yaw, WS_NORMAL, 1);
+            } else if (s->person == 2) {   /* lopend, gezien door de spelercamera */
+                people_place_player(v3(s->at.x, 0.15f, s->at.z), 0.3f, WS_NORMAL, 0);
+                V3 cp, ca;
+                people_camera(0, &cp, &ca);
+                cam_look_at(&cam, cp, ca);
+            }
             tod = tod_target = s->tod;
             overlay = s->overlay;
             r_instant_adapt(1);
@@ -355,10 +378,27 @@ int main(int argc, char **argv) {
             float t = (float)((util_time() - bench_t0) / O.bench_sec);
             V3 p = path_at(t), q = path_at(t + 0.01f);
             cam_look_at(&cam, p, v3add(q, v3(0, -0.05f, 0)));
-        } else {
+        } else if (free_cam) {
             const unsigned char *keys = SDL_GetKeyboardState(NULL);
             cam_update(&cam, keys, mdx, mdy, dt);
+        } else {
+            /* speler besturen: WASD, Shift rennen, Shift+Ctrl sprinten, spatie springen */
+            const unsigned char *k = SDL_GetKeyboardState(NULL);
+            PlayerInput in;
+            memset(&in, 0, sizeof in);
+            in.move_z = (k[SDL_SCANCODE_W] || k[SDL_SCANCODE_UP]) - (k[SDL_SCANCODE_S] || k[SDL_SCANCODE_DOWN]);
+            in.move_x = (k[SDL_SCANCODE_D] || k[SDL_SCANCODE_RIGHT]) - (k[SDL_SCANCODE_A] || k[SDL_SCANCODE_LEFT]);
+            in.run = k[SDL_SCANCODE_LSHIFT];
+            in.sprint = k[SDL_SCANCODE_LSHIFT] && k[SDL_SCANCODE_LCTRL];
+            in.jump = k[SDL_SCANCODE_SPACE];
+            in.look_dx = mdx;
+            in.look_dy = mdy;
+            people_update(dt, &in);
+            V3 cp, ca;
+            people_camera(first_person, &cp, &ca);
+            cam_look_at(&cam, cp, ca);
         }
+        if (O.shot || O.bench_sec > 0 || free_cam) people_update(dt, NULL);
         if (tod < tod_target) tod = fminf(tod + dt * 0.5f, tod_target);
         if (tod > tod_target) tod = fmaxf(tod - dt * 0.5f, tod_target);
 
@@ -371,6 +411,7 @@ int main(int argc, char **argv) {
         SDL_GL_GetDrawableSize(win, &dw, &dh);
         cam_to_render(&cam, dw, dh, &rc);
         testscene_update(&rc, r_settings()->shadow_dist);
+        people_prepare(&rc);
         r_render(&rc, &lit, dt);
 
         /* ---------------- fps */

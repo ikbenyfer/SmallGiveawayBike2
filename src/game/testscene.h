@@ -8,6 +8,7 @@ void testscene_start(void);       /* start de bouw op een achtergrondthread */
 int  testscene_ready(void);       /* klaar met bouwen? (blokkeert nooit) */
 void testscene_upload(void);      /* naar de GPU (hoofdthread, na ready) */
 int  testscene_lamp_count(void);
+int  testscene_blocked(float x, float z, float r);   /* botst een cirkel met een gebouw? */
 /* per frame: LOD-keuze en culling van de gebouwen (na upload) */
 void testscene_update(const RCamera *cam, float shadow_dist);
 /* tod: 0 = dag, 1 = schemer, 2 = nacht (vloeiend daartussen) */
