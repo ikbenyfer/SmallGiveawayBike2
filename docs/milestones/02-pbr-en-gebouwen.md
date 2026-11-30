@@ -21,10 +21,10 @@ Van dozen met patronen naar echte 3D-modellen met echte materialen. Procedurele 
 - **Blocks:** mijlpaal 3, 4, 5
 
 ## Acceptance criteria
-- [ ] CI maakt alle textures en gebouwmodellen (.glb, 3 LODs) zonder fouten — test: workflow `build.yml`
-- [ ] Gebouwen hebben echte diepte: ramen liggen naar binnen, met kozijn en vensterbank — verified by Claude op screenshot `10_gevel_closeup`
+- [x] CI maakt alle textures en gebouwmodellen (.glb, 3 LODs) zonder fouten — test: workflow `build.yml`
+- [x] Gebouwen hebben echte diepte: ramen liggen naar binnen, met kozijn en vensterbank — verified by Claude op screenshot `10_gevel_closeup`
 - [ ] Materialen zien er niet vlak of als plastic uit (normal + detail-normal) — verified by Claude + user playtest
-- [ ] Laden blijft < 10 s en het venster reageert altijd — test: `wincheck.ps1`
+- [x] Laden blijft < 10 s en het venster reageert altijd — test: `wincheck.ps1`
 - [ ] HIGH 1080p ≥ 30 fps in de testscène op deze pc — test: `wincheck.ps1`
 - [ ] SSR: een natte plas/glas reflecteert de gebouwen — verified by Claude op een screenshot
 - [ ] TAA zonder ghosting bij rondkijken — verified by user playtest
@@ -37,3 +37,9 @@ CI-screenshots (nieuwe close-ups van gevels en materialen), wincheck op deze pc,
 
 ## Notes
 - Deel 1: dit vervangt de shader-patronen (`pattern`) uit v0.0.1.
+- 30-11-2026, tussenstand (nog geen release): 19 PBR-materialen (1024x1024), 12 gebouwmodellen uit Blender
+  (rijtjeshuis, walk-up met brandtrap en watertank, kantoor, toren) met 3 LODs, nep-kamers achter de ramen.
+  Wincheck (deze pc, 1080p): LOW 70.8 fps, HIGH 32.4 (dag) / 30.2 (nacht), laden 1.3-1.9 s, geen haperingen.
+  HIGH zit krap op de eis van 30 fps: eerst optimaliseren (cascades om en om verversen, culling per cascade,
+  minder state-wissels) voordat SSR en TAA erbij komen.
+- Nog te doen in deze mijlpaal: optimalisatie, SSR + reflection probes, TAA + FXAA, betere etalages.

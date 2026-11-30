@@ -249,7 +249,7 @@ void assets_start(int quality) {
         free(txt);
     } else log_msg("data/models/buildings.txt ontbreekt: geen gebouwen");
     for (int i = 0; i < A.nmodel; i++) {
-        snprintf(A.model[i].name, sizeof A.model[i].name, "%s", A.mj[i].name);
+        memcpy(A.model[i].name, A.mj[i].name, sizeof A.model[i].name);
         for (int l = 0; l < 3; l++) A.model[i].mesh[l] = -1;
         job_push(&A.jobs, job_model, &A.mj[i]);
     }
