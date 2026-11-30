@@ -236,7 +236,8 @@ def build_car(name, spec):
                 part, m = "GLASS", "glass_car"
             else:
                 # raamlijsten en stijlen zwart
-                frame = (hood + 0.015 < u < r1 + 0.01 and (0.56 < t < 0.585 or 0.785 < t < 0.81)) or \n                        (hood + 0.012 < u < hood + 0.03 and 0.56 < t < 0.81) or \
+                frame = (hood + 0.015 < u < r1 + 0.01 and (0.56 < t < 0.585 or 0.785 < t < 0.81)) or \
+                        (hood + 0.012 < u < hood + 0.03 and 0.56 < t < 0.81) or \
                         (bpil is not None and abs(u - bpil) < 0.009 and 0.56 < t < 0.81)
                 if frame:
                     m = "plastic_black"
