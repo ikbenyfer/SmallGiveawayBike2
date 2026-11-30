@@ -29,6 +29,6 @@ LOW 57.3 fps (eis 60: net niet), HIGH 34.8 dag / 31.6 nacht, laden < 3.1 s.
 - CI cachet gegenereerde assets (hash van tools/texgen en tools/blender).
 
 ## Volgende stappen
-1. Prestaties: LOW haalde 43.8 fps in de check vóór de LOD-ronde (eis 60). Verder: schaduwcascades op LOW beperken, gebouw-LOD in de schaduw, minder lichten op LOW.
+1. Prestaties: v0.1.0 gemeten LOW 49.1 fps, HIGH 28.6 dag / 26.8 nacht, laden 1.7-4.6 s (eis LOW 60: niet gehaald). Verder: schaduwcascades op LOW beperken, gebouw-LOD in de schaduw, minder lichten op LOW.
 2. Echte wijk Old Giveaway (haven, park, brug, streaming), reflectieprobes.
 3. Gezichten en auto-neus (zwarte wiggen) verfijnen, auto-interieur, ragdolls, meer animaties.
