@@ -521,6 +521,7 @@ int main(int argc, char **argv) {
             } else if (act == UA_NL_START || act == UA_NL_POSTCODE) {
                 if (in_veh >= 0) { people_set_ride(0, people_player_pos(), 0, 0, 0); in_veh = -1; }
                 while (traffic_stars() > 0) traffic_clear_stars();
+                missions_cancel();
                 if (act == UA_NL_START) nl_begin_start(ui_nl_choice()); else nl_begin_postcode(ui_nl_postcode());
                 nl_wait = 1;
                 ui_open(UI_NONE);
@@ -551,7 +552,12 @@ int main(int argc, char **argv) {
             const Shot *s = &SHOTS[shot_i];
             cam_look_at(&cam, s->pos, s->at);
             if (s->person == 8) {   /* REAL NL: eerst laden, dan vanaf de speler kijken */
-                if (!nl_active()) { nl_begin_start(0); nl_wait = 1; }
+                if (!nl_active()) {
+                    missions_cancel();
+                    if (in_veh >= 0) { people_set_ride(0, people_player_pos(), 0, 0, 0); in_veh = -1; }
+                    nl_begin_start(0);
+                    nl_wait = 1;
+                }
                 if (!nl_wait) {
                     V3 p = people_player_pos();
                     float y = 0;
@@ -695,7 +701,7 @@ int main(int argc, char **argv) {
         }
         if (O.shot || O.bench_sec > 0 || free_cam || in_veh >= 0 || missions_view()->cutscene || ui_mode() == UI_MAIN) people_update(dt, NULL);
         /* missies */
-        if (loaded && ui_mode() == UI_NONE) {
+        if (loaded && ui_mode() == UI_NONE && !nl_active()) {   /* missies horen bij Big Giveaway City */
             missions_update(dt, in_veh >= 0 ? vehicles_pos(in_veh) : people_player_pos(), in_veh, key_use);
             const MissionView *mv = missions_view();
             if (mv->force_player_veh >= 0 && in_veh != mv->force_player_veh) { in_veh = mv->force_player_veh; }

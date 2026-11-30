@@ -535,3 +535,14 @@ void missions_markers(V3 *out, int *col, int *n, int max) {
             if (unlocked(i)) { out[*n] = START[i]; col[(*n)++] = (M.done >> i) & 1 ? 3 : 1; }
     } else if (!M.view.cutscene) { out[*n] = M.cp; col[(*n)++] = 2; }
 }
+
+void missions_cancel(void) {
+    if (M.cur == M_NONE && !M.ending) return;
+    M.ending = 0;
+    finish(0, 0);
+    M.view.cutscene = 0;
+    M.view.line = M.view.speaker = NULL;
+    M.view.force_player_veh = -1;
+    M.result_t = 0;
+    r_set_dof(0, 1);
+}

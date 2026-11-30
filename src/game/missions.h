@@ -28,6 +28,7 @@ const MissionView *missions_view(void);
 int  missions_particles(RParticle *out, int max);    /* gloeiende markeringen */
 void missions_markers(V3 *out, int *colors, int *n, int max);   /* voor de kaart */
 void missions_skip_cutscene(void);
+void missions_cancel(void);                          /* lopende missie stoppen (bv. naar REAL NL) */
 int  missions_done_mask(void);
 void missions_set_done_mask(int m);
 const char *missions_result(void);                   /* "MISSIE GESLAAGD" e.d. (kort in beeld) */
