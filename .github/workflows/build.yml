@@ -45,6 +45,8 @@ jobs:
           blender/blender -b --factory-startup -P tools/blender/buildings.py -- data/models
           blender/blender -b --factory-startup -P tools/blender/humans.py -- data/models 2>&1 | grep -v '^INFO\|| INFO' | tail -60
           test -s data/models/humans.txt
+          blender/blender -b --factory-startup -P tools/blender/vehicles.py -- data/models 2>&1 | grep -v '^INFO\|| INFO' | tail -40
+          test -s data/models/vehicles.txt
 
       - uses: actions/upload-artifact@v4
         with:
