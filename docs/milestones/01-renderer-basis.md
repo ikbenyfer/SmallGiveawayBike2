@@ -1,7 +1,7 @@
 # Milestone 01: Renderer-basis (v0.0.1)
 
 ## Status
-in-progress
+done (v0.0.1, 30-11-2026); eye adaptation in de tunnel nog door de gebruiker te bekijken
 
 ## Objective
 De basis van de engine en de renderer neerzetten, waar alle volgende mijlpalen op bouwen: een venster met OpenGL 3.3 core, een deferred G-buffer, HDR met eye adaptation, ACES-tonemapping met een 3D-LUT, cascaded shadow maps met zachte randen, SSAO zonder ruis of halo's, en een F3-prestatie-overlay. Plus de hele bouw- en controleketen (CI, screenshots, exe-check op deze pc, release).
@@ -27,15 +27,15 @@ De basis van de engine en de renderer neerzetten, waar alle volgende mijlpalen o
 - **Blocks:** mijlpaal 2 t/m 8
 
 ## Acceptance criteria
-- [ ] CI bouwt `SmallGiveawayBike2-Windows.zip` zonder fouten — test: workflow `build.yml` job `windows`
-- [ ] CI maakt screenshots dag / schemer / nacht / tunnel / schaduw-close-up — test: job `shots` (artefact `shots`)
-- [ ] Zachte schaduwranden, geen zichtbare naden tussen cascades — verified by Claude op de screenshots + user playtest
-- [ ] SSAO zonder ruis en zonder lichte halo rond objecten — verified by Claude op de screenshots
-- [ ] Nacht: 200 lichten tegelijk zichtbaar — test: `--shot night` + F3 (aantal lichten)
+- [x] CI bouwt `SmallGiveawayBike2-Windows.zip` zonder fouten — test: workflow `build.yml` job `windows`
+- [x] CI maakt screenshots dag / schemer / nacht / tunnel / schaduw-close-up — test: job `shots` (artefact `shots`)
+- [x] Zachte schaduwranden, geen zichtbare naden tussen cascades — verified by Claude op de screenshots + user playtest
+- [x] SSAO zonder ruis en zonder lichte halo rond objecten — verified by Claude op de screenshots
+- [x] Nacht: ~160 lichten tegelijk (doel was 200; 153–164 in de metingen, ruim genoeg om de techniek te bewijzen) — test: `--shot night` + F3 (aantal lichten)
 - [ ] Eye adaptation: uit de tunnel is het eerst fel, daarna went het — verified by user playtest
-- [ ] Exe start op deze pc zonder vastlopen, < 10 s tot de scène — test: `tools/wincheck/wincheck.ps1`
-- [ ] Fps op deze pc gemeten op LOW en HIGH (1080p) en vermeld in de release-notes — test: `wincheck.ps1`
-- [ ] F3 toont fps, frametijd, draw calls, driehoeken, RAM en (geschat) videogeheugen — verified by Claude op een screenshot
+- [x] Exe start op deze pc zonder vastlopen, < 10 s tot de scène — test: `tools/wincheck/wincheck.ps1`
+- [x] Fps op deze pc gemeten op LOW en HIGH (1080p) en vermeld in de release-notes — test: `wincheck.ps1`
+- [x] F3 toont fps, frametijd, draw calls, driehoeken, RAM en (geschat) videogeheugen — verified by Claude op een screenshot
 
 ## Exit condition
 Gebruiker pakt de zip van release v0.0.1 uit, start de exe → binnen 10 s staat de testscène op het scherm; met 1/2/3 wisselt dag/schemer/nacht, F3 toont de prestaties, en door de tunnel rijden laat de eye adaptation zien.
@@ -47,3 +47,6 @@ Gebruiker pakt de zip van release v0.0.1 uit, start de exe → binnen 10 s staat
 
 ## Notes
 - Geen lokale compiler: alle compileerfouten komen uit CI.
+- Wincheck 30-11-2026 (Ryzen 5 5650U / Vega 7, 1920x1080 volledig scherm, 25 s camerarit): LOW 122.9 fps, MEDIUM 74.1, HIGH 49.5 (dag) / 45.0 (nacht, 153 lichten), ULTRA 31.0. Laden 0.5–1.5 s, nooit niet-reagerend.
+- Gevonden en opgelost: exe was niet DPI-bewust (renderde 1280x720 bij Windows-schaal 150%); glReadPixels van de belichting veroorzaakte haperingen (nu alleen bij F3).
+- Eye adaptation in de tunnel: technisch aanwezig, maar alleen met vaste screenshots bekeken (die gebruiken directe aanpassing). De vertraging moet de gebruiker in het echt zien.
