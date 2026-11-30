@@ -1,0 +1,18 @@
+Small Giveaway Bike II - Windows (tussenversie, mijlpaal 1: renderer-basis)
+=========================================================================
+Start SmallGiveawayBike2.exe. De mappen shaders en data en SDL2.dll moeten ernaast blijven staan.
+
+Dit is nog geen spel: het is een testscene om de nieuwe renderer te laten zien.
+
+Besturing
+  Muis              rondkijken (klik in het venster; Esc geeft de muis terug, nog een keer Esc = stoppen)
+  W A S D           vliegen,  Q / E omlaag / omhoog,  Shift snel,  Ctrl langzaam
+  1 / 2 / 3         dag / schemer / nacht (vloeiende overgang)
+  F3                prestatie-overlay (fps, frametijd, draw calls, driehoeken, geheugen)
+  F5                volgende kwaliteit (LOW, MEDIUM, HIGH, ULTRA, ULTRA+)
+  F11               volledig scherm
+  F12               screenshot (in de opslagmap, map shots)
+
+Opslagmap: %APPDATA%\SmallGiveawayBike2\SGB2 (daar staat ook log.txt bij problemen).
+Opties: --quality low|medium|high|ultra|ultra+  --fullscreen  --size 1920x1080  --scale 0.5-2
+        --tod 0|1|2  --appdata <map>  --bench <seconden>  --shot all

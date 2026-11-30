@@ -1,0 +1,15 @@
+/* Testscène van mijlpaal 1 (wordt op een achtergrondthread gebouwd). */
+#ifndef SGB_TESTSCENE_H
+#define SGB_TESTSCENE_H
+
+#include "../render/renderer.h"
+
+void testscene_start(void);       /* start de bouw op een achtergrondthread */
+int  testscene_ready(void);       /* klaar met bouwen? (blokkeert nooit) */
+void testscene_upload(void);      /* naar de GPU (hoofdthread, na ready) */
+int  testscene_lamp_count(void);
+/* tod: 0 = dag, 1 = schemer, 2 = nacht (vloeiend daartussen) */
+void testscene_lighting(float tod, RLighting *L);
+const RPointLight *testscene_lights(float night, int *n);
+
+#endif

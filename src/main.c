@@ -1,0 +1,426 @@
+/* Small Giveaway Bike II - mijlpaal 1: renderer-basis met testscène.
+ *
+ * Opties:
+ *   --appdata <map>     aparte opslagmap (log, screenshots, bench-resultaat)
+ *   --quality <naam>    low | medium | high | ultra | ultra+
+ *   --size <b>x<h>      venstergrootte;  --fullscreen  volledig scherm (bureaubladresolutie)
+ *   --scale <0.5-2>     resolutieschaal
+ *   --tod <0-2>         tijd: 0 dag, 1 schemer, 2 nacht
+ *   --shot all          vaste screenshots maken en afsluiten
+ *   --bench <sec>       vaste camerarit, meet fps, schrijft bench.txt en sluit af
+ *   --novsync           geen vsync
+ */
+#include <SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "core/jobs.h"
+#include "core/log.h"
+#include "core/sgb_math.h"
+#include "core/util.h"
+#include "game/camera.h"
+#include "game/testscene.h"
+#include "platform/gl.h"
+#include "render/r_grade.h"
+#include "render/renderer.h"
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#include "stb_image.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
+
+#ifndef SGB_VERSION
+#define SGB_VERSION "dev"
+#endif
+
+/* ------------------------------------------------------------------ opties */
+static struct {
+    char appdata[1024];
+    int quality, width, height, fullscreen, vsync;
+    float scale, tod;
+    int shot, bench_sec;
+} O;
+
+static void parse_args(int argc, char **argv) {
+    O.quality = Q_HIGH;
+    O.width = 1600;
+    O.height = 900;
+    O.vsync = 1;
+    O.scale = 1.0f;
+    O.tod = 0.0f;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i], *n = i + 1 < argc ? argv[i + 1] : NULL;
+        if (!strcmp(a, "--appdata") && n) { snprintf(O.appdata, sizeof O.appdata, "%s", n); i++; }
+        else if (!strcmp(a, "--quality") && n) { int q = rs_parse(n); if (q >= 0) O.quality = q; i++; }
+        else if (!strcmp(a, "--size") && n) { sscanf(n, "%dx%d", &O.width, &O.height); i++; }
+        else if (!strcmp(a, "--scale") && n) { O.scale = (float)atof(n); i++; }
+        else if (!strcmp(a, "--tod") && n) { O.tod = (float)atof(n); i++; }
+        else if (!strcmp(a, "--shot") && n) { O.shot = 1; i++; }
+        else if (!strcmp(a, "--bench") && n) { O.bench_sec = atoi(n); i++; }
+        else if (!strcmp(a, "--fullscreen")) O.fullscreen = 1;
+        else if (!strcmp(a, "--novsync")) O.vsync = 0;
+    }
+    if (O.bench_sec > 0 || O.shot) O.vsync = 0;
+}
+
+static void setup_appdata(void) {
+    if (!O.appdata[0]) {
+        char *p = SDL_GetPrefPath("SmallGiveawayBike2", "SGB2");
+        snprintf(O.appdata, sizeof O.appdata, "%s", p ? p : "./");
+        SDL_free(p);
+    }
+    size_t l = strlen(O.appdata);
+    if (l && O.appdata[l - 1] != '/' && O.appdata[l - 1] != '\\') strncat(O.appdata, "/", sizeof O.appdata - l - 1);
+    util_mkdir(O.appdata);
+}
+
+static const char *appdata_file(const char *name, char *buf, size_t n) {
+    snprintf(buf, n, "%s%s", O.appdata, name);
+    return buf;
+}
+
+/* ------------------------------------------------------------------ laden op de achtergrond */
+static struct {
+    unsigned char *logo;
+    int logo_w, logo_h;
+    unsigned char lut[32 * 32 * 32 * 3];
+    JobGroup jobs;
+} LD;
+
+static void job_logo(void *u) {
+    (void)u;
+    char p[1024];
+    int c;
+    LD.logo = stbi_load(util_path("data/logo.png", p, sizeof p), &LD.logo_w, &LD.logo_h, &c, 4);
+    if (!LD.logo) log_msg("logo niet geladen (%s)", p);
+}
+
+static void job_lut(void *u) { (void)u; grade_build_lut(LD.lut, 32); }
+
+/* ------------------------------------------------------------------ camerarit (bench) */
+static const V3 PATH[] = {
+    {0, 1.8f, -145}, {1.5f, 1.8f, -90}, {3, 2.0f, -30}, {0, 1.8f, 20}, {-2, 1.9f, 80},
+    {0, 1.8f, 140}, {0, 1.8f, 180}, {0, 1.8f, 220}, {0, 2.0f, 260}, {0, 2.5f, 320}};
+#define NPATH ((int)(sizeof PATH / sizeof PATH[0]))
+
+static V3 path_at(float t) {
+    t = clampf(t, 0, 0.9999f) * (NPATH - 1);
+    int i = (int)t;
+    float f = t - i;
+    V3 p0 = PATH[i > 0 ? i - 1 : 0], p1 = PATH[i], p2 = PATH[i + 1], p3 = PATH[i + 2 < NPATH ? i + 2 : NPATH - 1];
+    float f2 = f * f, f3 = f2 * f;
+    V3 r;
+    r.x = 0.5f * (2 * p1.x + (-p0.x + p2.x) * f + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * f2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * f3);
+    r.y = 0.5f * (2 * p1.y + (-p0.y + p2.y) * f + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * f2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * f3);
+    r.z = 0.5f * (2 * p1.z + (-p0.z + p2.z) * f + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * f2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * f3);
+    return r;
+}
+
+/* ------------------------------------------------------------------ vaste screenshots */
+typedef struct { const char *name; V3 pos, at; float tod; int overlay; } Shot;
+static const Shot SHOTS[] = {
+    {"01_dag_straat", {2, 1.7f, -125}, {0, 9, 0}, 0.0f, 0},
+    {"02_dag_overzicht", {-30, 55, -150}, {5, 5, 40}, 0.0f, 0},
+    {"03_dag_bollen", {0, 3.2f, -186}, {0, 1, -172}, 0.0f, 0},
+    {"04_dag_schaduw_ao", {10.5f, 2.0f, -159}, {14.5f, 0.8f, -167}, 0.0f, 0},
+    {"05_schemer", {-4, 25, -140}, {6, 12, 40}, 1.0f, 0},
+    {"06_nacht_straat", {2.5f, 1.8f, -70}, {0, 4, 20}, 2.0f, 0},
+    {"07_nacht_overzicht", {45, 60, -110}, {0, 0, 30}, 2.0f, 0},
+    {"08_tunnel_uitgang", {0, 1.8f, 190}, {0, 2.5f, 300}, 0.0f, 0},
+    {"09_f3_overlay", {2.5f, 1.8f, -70}, {0, 4, 20}, 2.0f, 1},
+};
+
+/* ------------------------------------------------------------------ overlay */
+static void draw_overlay(SDL_Window *win, float fps, float ms, float ms_max, float tod, double load_s) {
+    const RStats *st = r_stats();
+    const RSettings *rs = r_settings();
+    int w, h;
+    SDL_GL_GetDrawableSize(win, &w, &h);
+    char line[256];
+    float x = 12, y = 12, s = 2.0f, lh = 20;
+    r_text_panel(6, 6, 760, lh * 9 + 12);
+    snprintf(line, sizeof line, "SMALL GIVEAWAY BIKE II  v%s   kwaliteit: %s", SGB_VERSION, rs_name(rs->quality));
+    r_text(x, y, s, line, 255, 210, 120); y += lh;
+    snprintf(line, sizeof line, "FPS %.1f   frametijd %.2f ms (max %.1f)", fps, ms, ms_max);
+    r_text(x, y, s, line, fps >= 30 ? 140 : 255, fps >= 30 ? 255 : 120, 140); y += lh;
+    snprintf(line, sizeof line, "draw calls %d   driehoeken %.2f M   lichten %d", st->draw_calls, st->triangles / 1e6, st->lights);
+    r_text(x, y, s, line, 230, 230, 230); y += lh;
+    if (st->vram_free_mb >= 0)
+        snprintf(line, sizeof line, "RAM %.0f MB   VRAM (eigen, geschat) %.0f MB   VRAM vrij (driver) %d MB", util_ram_mb(), st->vram_mb, st->vram_free_mb);
+    else
+        snprintf(line, sizeof line, "RAM %.0f MB   VRAM (eigen, geschat) %.0f MB", util_ram_mb(), st->vram_mb);
+    r_text(x, y, s, line, 230, 230, 230); y += lh;
+    snprintf(line, sizeof line, "scherm %dx%d  render %.0f%%  schaduw %d x%d  AO %s", w, h, rs->res_scale * 100, rs->shadow_res,
+             rs->shadow_cascades, rs->ssao ? "aan" : "uit");
+    r_text(x, y, s, line, 230, 230, 230); y += lh;
+    snprintf(line, sizeof line, "tijd %s   gem. luminantie %.3f   laadtijd %.2f s", tod < 0.5f ? "dag" : (tod < 1.5f ? "schemer" : "nacht"), st->avg_lum, load_s);
+    r_text(x, y, s, line, 230, 230, 230); y += lh;
+    snprintf(line, sizeof line, "%.120s", r_gl_info());
+    r_text(x, y, s * 0.8f, line, 170, 170, 170); y += lh;
+    r_text(x, y, s * 0.8f, "WASD/QE + muis: vliegen  SHIFT snel  1/2/3 dag/schemer/nacht  F5 kwaliteit  F3 overlay  F11 scherm  F12 foto  ESC stop", 170, 170, 170);
+}
+
+static void save_png(const char *path) {
+    int w, h;
+    unsigned char *px = r_read_screen(&w, &h);
+    if (stbi_write_png(path, w, h, 3, px, w * 3)) log_msg("screenshot: %s", path);
+    else log_msg("screenshot mislukt: %s", path);
+    free(px);
+}
+
+/* ------------------------------------------------------------------ main */
+int main(int argc, char **argv) {
+    double t_start = util_time();
+    parse_args(argc, argv);
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
+        fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        return 1;
+    }
+    setup_appdata();
+    char fbuf[1200];
+    log_open(appdata_file("log.txt", fbuf, sizeof fbuf));
+    log_msg("Small Giveaway Bike II v%s - opslagmap: %s", SGB_VERSION, O.appdata);
+    job_init(0);
+
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
+    Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+    if (O.fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+    SDL_Window *win = SDL_CreateWindow("Small Giveaway Bike II", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, O.width, O.height, flags);
+    if (!win) { log_msg("venster: %s", SDL_GetError()); return 1; }
+    SDL_GLContext ctx = SDL_GL_CreateContext(win);
+    if (!ctx) {
+        log_msg("OpenGL 3.3 core niet beschikbaar: %s", SDL_GetError());
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Small Giveaway Bike II",
+                                 "Deze videokaart ondersteunt geen OpenGL 3.3. Werk de videodriver bij.", win);
+        return 1;
+    }
+    if (!gl_load()) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Small Giveaway Bike II", "OpenGL-functies ontbreken (zie log.txt).", win);
+        return 1;
+    }
+    SDL_GL_SetSwapInterval(O.vsync ? 1 : 0);
+
+    /* achtergrondwerk starten voordat de renderer zijn shaders compileert */
+    job_push(&LD.jobs, job_logo, NULL);
+    job_push(&LD.jobs, job_lut, NULL);
+    testscene_start();
+
+    RSettings rs;
+    rs_preset(&rs, O.quality);
+    rs.res_scale = O.scale;
+    rs.vsync = O.vsync;
+    int dw, dh;
+    SDL_GL_GetDrawableSize(win, &dw, &dh);
+    if (!r_init(&rs, dw, dh)) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Small Giveaway Bike II", "De renderer kon niet starten (zie log.txt in de opslagmap).", win);
+        return 1;
+    }
+    log_msg("renderer klaar na %.2f s", util_time() - t_start);
+
+    FreeCam cam = {{2, 1.8f, -140}, 0, 0, 60.0f * SGB_PI / 180.0f};
+    cam_look_at(&cam, v3(2, 1.8f, -140), v3(0, 6, 0));
+    float tod = O.tod, tod_target = O.tod;
+    int loaded = 0, overlay = 0, running = 1;
+    double load_s = 0, last = util_time();
+    float fps_acc_t = 0, fps = 0, ms = 0, ms_max = 0, ms_max_acc = 0;
+    int fps_acc_n = 0;
+    int shot_i = 0, shot_frame = 0;
+    double bench_t0 = 0;
+    float *bench_ms = NULL;
+    int bench_n = 0, bench_cap = 0;
+    int mouse_look = !(O.shot || O.bench_sec);
+    SDL_SetRelativeMouseMode(mouse_look ? SDL_TRUE : SDL_FALSE);
+
+    while (running) {
+        double now = util_time();
+        float dt = (float)(now - last);
+        last = now;
+        if (dt > 0.25f) dt = 0.25f;
+        float mdx = 0, mdy = 0;
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) running = 0;
+            else if (e.type == SDL_MOUSEMOTION && mouse_look) { mdx += (float)e.motion.xrel; mdy += (float)e.motion.yrel; }
+            else if (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)) {
+                SDL_GL_GetDrawableSize(win, &dw, &dh);
+                r_resize(dw, dh);
+            } else if (e.type == SDL_MOUSEBUTTONDOWN && !mouse_look && !(O.shot || O.bench_sec)) {
+                mouse_look = 1;
+                SDL_SetRelativeMouseMode(SDL_TRUE);
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
+                switch (e.key.keysym.scancode) {
+                case SDL_SCANCODE_ESCAPE:
+                    if (mouse_look) { mouse_look = 0; SDL_SetRelativeMouseMode(SDL_FALSE); } else running = 0;
+                    break;
+                case SDL_SCANCODE_F3: overlay = !overlay; break;
+                case SDL_SCANCODE_1: tod_target = 0; break;
+                case SDL_SCANCODE_2: tod_target = 1; break;
+                case SDL_SCANCODE_3: tod_target = 2; break;
+                case SDL_SCANCODE_F5: {
+                    RSettings n;
+                    rs_preset(&n, (r_settings()->quality + 1) % Q_COUNT);
+                    n.res_scale = r_settings()->res_scale;
+                    n.vsync = r_settings()->vsync;
+                    r_apply_settings(&n);
+                    log_msg("kwaliteit: %s", rs_name(n.quality));
+                    break;
+                }
+                case SDL_SCANCODE_F11: {
+                    Uint32 fs = SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+                    SDL_SetWindowFullscreen(win, fs ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+                    break;
+                }
+                case SDL_SCANCODE_F12: {
+                    char sb[1200], nm[64];
+                    util_mkdir(appdata_file("shots", sb, sizeof sb));
+                    snprintf(nm, sizeof nm, "shots/foto_%u.png", (unsigned)SDL_GetTicks());
+                    save_png(appdata_file(nm, sb, sizeof sb));
+                    break;
+                }
+                default: break;
+                }
+            }
+        }
+
+        /* ---------------- laden: laadscherm tot alles klaar is (venster blijft reageren) */
+        if (!loaded) {
+            if (job_done(&LD.jobs) && testscene_ready()) {
+                r_set_lut(LD.lut, 32);
+                testscene_upload();
+                loaded = 1;
+                load_s = util_time() - t_start;
+                log_msg("scène klaar: laadtijd %.2f s", load_s);
+                FILE *f = fopen(appdata_file("ready.txt", fbuf, sizeof fbuf), "w");
+                if (f) { fprintf(f, "load_s=%.3f\n", load_s); fclose(f); }
+                bench_t0 = util_time();
+            } else {
+                r_draw_splash(job_done(&LD.jobs) ? LD.logo : NULL, LD.logo_w, LD.logo_h, -1.0f);
+                SDL_GL_SwapWindow(win);
+                SDL_Delay(1);
+                continue;
+            }
+        }
+
+        /* ---------------- camera en tijd */
+        if (O.shot) {
+            const Shot *s = &SHOTS[shot_i];
+            cam_look_at(&cam, s->pos, s->at);
+            tod = tod_target = s->tod;
+            overlay = s->overlay;
+            r_instant_adapt(1);
+        } else if (O.bench_sec > 0) {
+            float t = (float)((util_time() - bench_t0) / O.bench_sec);
+            V3 p = path_at(t), q = path_at(t + 0.01f);
+            cam_look_at(&cam, p, v3add(q, v3(0, -0.05f, 0)));
+        } else {
+            const unsigned char *keys = SDL_GetKeyboardState(NULL);
+            cam_update(&cam, keys, mdx, mdy, dt);
+        }
+        if (tod < tod_target) tod = fminf(tod + dt * 0.5f, tod_target);
+        if (tod > tod_target) tod = fmaxf(tod - dt * 0.5f, tod_target);
+
+        RLighting lit;
+        testscene_lighting(tod, &lit);
+        int nl = 0;
+        const RPointLight *lights = testscene_lights(lit.night, &nl);
+        r_set_lights(lights, nl);
+        RCamera rc;
+        SDL_GL_GetDrawableSize(win, &dw, &dh);
+        cam_to_render(&cam, dw, dh, &rc);
+        r_render(&rc, &lit, dt);
+
+        /* ---------------- fps */
+        fps_acc_t += dt;
+        fps_acc_n++;
+        if (dt * 1000.0f > ms_max_acc) ms_max_acc = dt * 1000.0f;
+        if (fps_acc_t >= 0.5f) {
+            fps = fps_acc_n / fps_acc_t;
+            ms = fps_acc_t * 1000.0f / fps_acc_n;
+            ms_max = ms_max_acc;
+            fps_acc_t = 0;
+            fps_acc_n = 0;
+            ms_max_acc = 0;
+        }
+        if (overlay) {
+            draw_overlay(win, fps, ms, ms_max, tod, load_s);
+            r_overlay_flush();
+        }
+
+        /* ---------------- screenshots */
+        if (O.shot) {
+            if (++shot_frame >= 4) {
+                char sb[1200], nm[128];
+                util_mkdir(appdata_file("shots", sb, sizeof sb));
+                snprintf(nm, sizeof nm, "shots/%s.png", SHOTS[shot_i].name);
+                save_png(appdata_file(nm, sb, sizeof sb));
+                shot_frame = 0;
+                if (++shot_i >= (int)(sizeof SHOTS / sizeof SHOTS[0])) running = 0;
+            }
+        }
+
+        SDL_GL_SwapWindow(win);
+
+        /* ---------------- bench: frametijden na 2 s opwarmen */
+        if (O.bench_sec > 0) {
+            double el = util_time() - bench_t0;
+            if (el > 2.0) {
+                if (bench_n == bench_cap) {
+                    bench_cap = bench_cap ? bench_cap * 2 : 4096;
+                    bench_ms = (float *)realloc(bench_ms, sizeof(float) * (size_t)bench_cap);
+                }
+                bench_ms[bench_n++] = dt * 1000.0f;
+            }
+            if (el >= O.bench_sec + 2.0) running = 0;
+        }
+    }
+
+    if (O.bench_sec > 0 && bench_n > 0) {
+        double sum = 0;
+        float mx = 0;
+        for (int i = 0; i < bench_n; i++) { sum += bench_ms[i]; if (bench_ms[i] > mx) mx = bench_ms[i]; }
+        /* 1%-laagste fps: gemiddelde van de 1% traagste frames */
+        float *sorted = (float *)malloc(sizeof(float) * (size_t)bench_n);
+        memcpy(sorted, bench_ms, sizeof(float) * (size_t)bench_n);
+        for (int i = 1; i < bench_n; i++) {   /* insertion sort is snel genoeg voor een paar duizend */
+            float v = sorted[i];
+            int j = i - 1;
+            while (j >= 0 && sorted[j] < v) { sorted[j + 1] = sorted[j]; j--; }
+            sorted[j + 1] = v;
+        }
+        int k = bench_n / 100;
+        if (k < 1) k = 1;
+        double slow = 0;
+        for (int i = 0; i < k; i++) slow += sorted[i];
+        free(sorted);
+        double avg_ms = sum / bench_n;
+        const RStats *st = r_stats();
+        FILE *f = fopen(appdata_file("bench.txt", fbuf, sizeof fbuf), "w");
+        if (f) {
+            fprintf(f, "version=%s\nquality=%s\nwidth=%d\nheight=%d\nscale=%.2f\ntod=%.1f\nframes=%d\n", SGB_VERSION,
+                    rs_name(r_settings()->quality), dw, dh, r_settings()->res_scale, O.tod, bench_n);
+            fprintf(f, "avg_fps=%.1f\nlow1_fps=%.1f\navg_ms=%.2f\nmax_ms=%.1f\n", 1000.0 / avg_ms, 1000.0 / (slow / k), avg_ms, mx);
+            fprintf(f, "draw_calls=%d\ntriangles=%d\nlights=%d\nram_mb=%.0f\nvram_est_mb=%.0f\nload_s=%.2f\ngl=%s\n", st->draw_calls,
+                    st->triangles, st->lights, util_ram_mb(), st->vram_mb, load_s, r_gl_info());
+            fclose(f);
+        }
+        log_msg("bench: %.1f fps gemiddeld, %.1f fps (1%% laagste), %d frames", 1000.0 / avg_ms, 1000.0 / (slow / k), bench_n);
+        free(bench_ms);
+    }
+
+    r_shutdown();
+    job_shutdown();
+    SDL_GL_DeleteContext(ctx);
+    SDL_DestroyWindow(win);
+    log_msg("afgesloten");
+    log_close();
+    SDL_Quit();
+    return 0;
+}

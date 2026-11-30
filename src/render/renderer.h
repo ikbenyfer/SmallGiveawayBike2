@@ -1,0 +1,102 @@
+/* Deferred HDR-renderer (OpenGL 3.3 core).
+ *
+ * Per frame:
+ *   1. schaduwkaarten: zon in 2..4 cascades (texture array)
+ *   2. G-buffer: albedo+AO | normaal | rough/metal/spec | emissie | diepte
+ *   3. SSAO op halve resolutie + bilaterale blur (horizontaal, verticaal)
+ *   4. zonlicht + omgevingslicht + lucht + mist (volledig scherm) -> HDR RGBA16F
+ *   5. puntlichten als lichtvolumes (instanced bollen, additief)
+ *   6. luminantie -> eye adaptation (1x1)
+ *   7. ACES-tonemapping + 3D-LUT (kleurgrading) -> scherm
+ */
+#ifndef SGB_RENDERER_H
+#define SGB_RENDERER_H
+
+#include "../core/sgb_math.h"
+#include "r_mesh.h"
+
+/* ------------------------------------------------------------------ instellingen */
+enum { Q_LOW, Q_MEDIUM, Q_HIGH, Q_ULTRA, Q_ULTRAPLUS, Q_COUNT };
+
+typedef struct {
+    int quality;          /* Q_* (preset waar de rest van afgeleid is) */
+    float res_scale;      /* 0.5 .. 2.0 */
+    int shadow_res;       /* breedte van een cascade in texels */
+    int shadow_cascades;  /* 2 .. 4 */
+    float shadow_dist;    /* meter */
+    int shadow_soft;      /* 0 = 4 taps, 1 = 16 taps PCF, 2 = PCSS */
+    int ssao;             /* 0/1 */
+    int ssao_samples;     /* 6 .. 16 */
+    int vsync;            /* 0/1 */
+} RSettings;
+
+void rs_preset(RSettings *s, int quality);
+const char *rs_name(int quality);
+int rs_parse(const char *name);   /* "low" .. "ultra+" -> Q_*; -1 als onbekend */
+
+/* ------------------------------------------------------------------ scène-invoer */
+typedef struct {
+    M4 view, proj;
+    V3 pos;
+    float fovy, znear, zfar;
+} RCamera;
+
+typedef struct {
+    V3 sun_dir;        /* richting NAAR de zon/maan (genormaliseerd) */
+    V3 sun_color;      /* kleur x sterkte */
+    V3 sky_zenith, sky_horizon, ground;
+    V3 fog_color;
+    float fog_density, fog_falloff;
+    float night;       /* 0..1: ramen en neon aan */
+    float sun_size;    /* hoekgrootte in radialen (zachtheid PCSS + zonneschijf) */
+} RLighting;
+
+/* Eén object in een batch. pattern: 0 effen, 1 asfalt, 2 gevel met ramen, 3 stoeptegels, 4 beton */
+typedef struct {
+    M4 model;
+    float albedo[3], rough;
+    float metal, emissive, pattern, ao;
+    float emis_color[3], seed;
+} RInstance;
+
+typedef struct {
+    float pos[3], radius;
+    float color[3], intensity;
+} RPointLight;
+
+typedef struct {
+    int draw_calls, triangles, lights;
+    double vram_mb;        /* geschat: alles wat de renderer zelf alloceert */
+    int vram_free_mb;      /* volgens de driver (-1 als die het niet zegt) */
+    float exposure, avg_lum;
+} RStats;
+
+/* ------------------------------------------------------------------ API */
+int  r_init(const RSettings *s, int win_w, int win_h);   /* 0 = mislukt (log zegt waarom) */
+void r_shutdown(void);
+void r_resize(int win_w, int win_h);
+void r_apply_settings(const RSettings *s);
+const RSettings *r_settings(void);
+
+int  r_mesh_add(const MeshData *md);                       /* uploadt; geeft mesh-id */
+int  r_batch_add(int mesh, const RInstance *inst, int n);  /* statische batch; geeft batch-id */
+void r_set_lights(const RPointLight *l, int n);
+void r_set_lut(const unsigned char *rgb, int size);        /* size^3 RGB8 */
+
+void r_render(const RCamera *cam, const RLighting *lit, float dt);
+void r_instant_adapt(int on);                              /* screenshots: belichting meteen goed */
+
+/* Schermvullend plaatje (laadscherm/logo). rgba mag NULL zijn (dan alleen achtergrond). */
+void r_draw_splash(const unsigned char *rgba, int w, int h, float progress);
+
+/* Tekst-overlay (F3). Coördinaten in pixels vanaf linksboven. */
+void r_text(float x, float y, float scale, const char *text, unsigned char r, unsigned char g, unsigned char b);
+void r_text_panel(float x, float y, float w, float h);
+void r_overlay_flush(void);
+
+const RStats *r_stats(void);
+const char *r_gl_info(void);
+/* Leest het scherm uit (RGB8, bovenste rij eerst). Vrijgeven met free(). */
+unsigned char *r_read_screen(int *w, int *h);
+
+#endif

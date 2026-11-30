@@ -1,0 +1,24 @@
+/* Meshdata op de CPU (kan op een achtergrondthread gebouwd worden) + eenvoudige vormen. */
+#ifndef SGB_R_MESH_H
+#define SGB_R_MESH_H
+
+typedef struct { float p[3], n[3], uv[2]; } Vtx;
+
+typedef struct {
+    Vtx *v;
+    unsigned *idx;
+    int nv, ni, cap_v, cap_i;
+} MeshData;
+
+void md_free(MeshData *m);
+int  md_vertex(MeshData *m, float px, float py, float pz, float nx, float ny, float nz, float u, float v);
+void md_tri(MeshData *m, unsigned a, unsigned b, unsigned c);
+
+/* Eenheidsvormen (worden via de modelmatrix geschaald): */
+void md_box(MeshData *m);                   /* -0.5..0.5 op alle assen */
+void md_box_ground(MeshData *m);            /* x,z -0.5..0.5, y 0..1 (staat op de grond) */
+void md_sphere(MeshData *m, int seg, int rings);   /* straal 1 */
+void md_cylinder(MeshData *m, int seg);     /* straal 1, y 0..1 */
+void md_plane(MeshData *m, int div);        /* x,z -0.5..0.5 op y = 0 */
+
+#endif

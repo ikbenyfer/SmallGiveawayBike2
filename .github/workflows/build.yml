@@ -1,0 +1,119 @@
+name: Bouw Small Giveaway Bike II
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: "Skip de test (geen screenshots)"
+        type: boolean
+        default: false
+
+jobs:
+  windows:
+    name: Windows-versie (x64, MinGW, SDL2)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: MinGW en hulpmiddelen
+        timeout-minutes: 30
+        run: bash tools/ci/apt_install.sh mingw-w64 python3-pil zip
+
+      - name: Libraries ophalen (SDL2, stb)
+        run: bash tools/ci/fetch_deps.sh mingw
+
+      - name: Icoon
+        run: |
+          mkdir -p build
+          python3 tools/ci/make_icon.py assets/logo_ii.png build/app.ico
+          echo '1 ICON "app.ico"' > build/app.rc
+          x86_64-w64-mingw32-windres build/app.rc -O coff -o build/app_res.o
+
+      - name: Compileren
+        shell: bash
+        run: |
+          VER=$(tr -d ' \r\n' < VERSION)
+          SDL=third_party/SDL2-2.30.9/x86_64-w64-mingw32
+          x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-missing-field-initializers \
+            -DNDEBUG -DSGB_VERSION="\"$VER\"" -I$SDL/include -I$SDL/include/SDL2 -Ithird_party \
+            src/main.c src/core/*.c src/platform/*.c src/render/*.c src/game/*.c build/app_res.o \
+            -o build/SmallGiveawayBike2.exe \
+            -L$SDL/lib -lmingw32 -lSDL2main -lSDL2 -lpsapi -lm \
+            -static-libgcc -Wl,-Bstatic -lpthread -Wl,-Bdynamic -mwindows 2>&1 | tee build/win_compile.log
+          test -f build/SmallGiveawayBike2.exe
+          x86_64-w64-mingw32-objdump -p build/SmallGiveawayBike2.exe | grep "DLL Name"
+
+      - name: Pakket maken
+        run: |
+          P=SmallGiveawayBike2-Windows
+          mkdir -p $P/data
+          cp build/SmallGiveawayBike2.exe $P/
+          cp third_party/SDL2-2.30.9/x86_64-w64-mingw32/bin/SDL2.dll $P/
+          cp -r shaders $P/
+          cp assets/logo_ii.png $P/data/logo.png
+          cp CREDITS.md $P/
+          sed 's/$/\r/' tools/ci/leesmij.txt > $P/LEESMIJ.txt
+          zip -qr SmallGiveawayBike2-Windows.zip $P
+          ls -l SmallGiveawayBike2-Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmallGiveawayBike2-Windows
+          path: |
+            SmallGiveawayBike2-Windows.zip
+            build/win_compile.log
+
+  shots:
+    name: Screenshots (Linux-testbuild, Mesa llvmpipe)
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_tests }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pakketten
+        timeout-minutes: 30
+        run: bash tools/ci/apt_install.sh gcc libsdl2-dev xvfb xauth libgl1-mesa-dri mesa-utils
+
+      - name: Libraries ophalen (stb)
+        run: bash tools/ci/fetch_deps.sh
+
+      - name: Compileren (strenge waarschuwingen + AddressSanitizer)
+        run: |
+          mkdir -p build
+          gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-missing-field-initializers \
+            -DSGB_VERSION="\"$(tr -d ' \r\n' < VERSION)-ci\"" $(sdl2-config --cflags) -Ithird_party \
+            src/main.c src/core/*.c src/platform/*.c src/render/*.c src/game/*.c \
+            -o build/sgb2 $(sdl2-config --libs) -lm 2>&1 | tee build/linux_compile.log
+          test -x build/sgb2
+          mkdir -p build/data && cp -r shaders build/ && cp assets/logo_ii.png build/data/logo.png
+
+      - name: Screenshots maken
+        timeout-minutes: 20
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" glxinfo -B | grep -i "version\|renderer" || true
+          xvfb-run -a -s "-screen 0 1280x720x24" build/sgb2 --appdata "$PWD/out" --size 1280x720 --quality high --shot all
+          ls -la out/shots
+          test "$(ls out/shots/*.png | wc -l)" -ge 9
+          if grep -i "fout\|ontbreekt\|onvolledig" out/log.txt; then exit 1; fi
+
+      - name: Korte bench (alleen controle; llvmpipe is software, geen echte fps)
+        timeout-minutes: 10
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          xvfb-run -a -s "-screen 0 640x360x24" build/sgb2 --appdata "$PWD/bench" --size 640x360 --quality low --bench 8
+          cat bench/bench.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: |
+            out/
+            bench/
+            build/linux_compile.log

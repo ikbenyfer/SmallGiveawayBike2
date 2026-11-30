@@ -1,0 +1,18 @@
+#!/bin/bash
+# Haalt de kleine libraries op (zie CREDITS.md). Niets hiervan staat in git.
+set -euo pipefail
+mkdir -p third_party
+cd third_party
+STB=https://raw.githubusercontent.com/nothings/stb/master
+for f in stb_image.h stb_image_write.h stb_easy_font.h; do
+  for i in 1 2 3; do curl -fsSL "$STB/$f" -o "$f" && break; sleep 5; done
+  test -s "$f"
+done
+if [ "${1:-}" = "mingw" ]; then
+  for i in 1 2 3; do
+    curl -fsSL https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-devel-2.30.9-mingw.tar.gz | tar xz && break
+    sleep 5
+  done
+  test -d SDL2-2.30.9
+fi
+ls -la
