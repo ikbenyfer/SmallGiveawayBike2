@@ -105,8 +105,11 @@ static void quad(MeshData *m, const float *a, const float *b, const float *c, co
     vert(m, b[0], b[1], b[2], n[0], n[1], n[2], uvb[0], uvb[1], tx, tz, layer);
     vert(m, c[0], c[1], c[2], n[0], n[1], n[2], uvc[0], uvc[1], tx, tz, layer);
     vert(m, d[0], d[1], d[2], n[0], n[1], n[2], uvd[0], uvd[1], tx, tz, layer);
-    md_tri(m, s, s + 1, s + 2);
-    md_tri(m, s, s + 2, s + 3);
+    /* voorkant volgt de normaal: de GPU bepaalt 'voorkant' uit de volgorde van de hoeken */
+    float e1[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, e2[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+    float g[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+    if (g[0] * n[0] + g[1] * n[1] + g[2] * n[2] >= 0) { md_tri(m, s, s + 1, s + 2); md_tri(m, s, s + 2, s + 3); }
+    else { md_tri(m, s, s + 2, s + 1); md_tri(m, s, s + 3, s + 2); }
 }
 
 static int tri_idx[MAXP * 3];
@@ -174,8 +177,10 @@ static void flat_poly(MeshData *m, float *x, float *z, int n, float y, float lay
             int i = tri_idx[t * 3 + k];
             vert(m, x[i], y, z[i], 0, 1, 0, x[i], z[i], 1, 0, layer);
         }
-        /* van bovenaf tegen de klok in = naar boven gericht in deze engine: volgorde omdraaien */
-        md_tri(m, s, s + 2, s + 1);
+        /* naar boven gericht: volgorde kiezen zodat de geometrische normaal omhoog wijst */
+        const float *p0 = m->v[s].p, *p1 = m->v[s + 1].p, *p2 = m->v[s + 2].p;
+        float gy = (p1[2] - p0[2]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[2] - p0[2]);
+        if (gy >= 0) md_tri(m, s, s + 1, s + 2); else md_tri(m, s, s + 2, s + 1);
     }
 }
 
