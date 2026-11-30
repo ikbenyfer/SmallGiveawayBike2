@@ -20,7 +20,11 @@ import sys
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Vector, Matrix
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sdf_head  # noqa: E402
 
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "data/models"
 UP = Vector((0, 0, 1))
@@ -101,6 +105,9 @@ def skeleton(s):
         R[k] = (R[k][0] * 1.45, R[k][1] * 1.45)
     for sd in ("L", "R"):
         R["clav." + sd] = (R["spine3"][0] * 0.55, R["spine3"][1] * 0.75)
+    R["head"] = (0.05, 0.05)
+    R["headtop"] = (0.035, 0.035)
+    J["hc"] = Vector((0, 0.0, 0.932 * H))     # hoofdmidden voor het SDF-hoofd (ooghoogte, tussen de oren)
     return J, R
 
 
@@ -199,7 +206,7 @@ def uv_sphere(name, center, radius, scale=(1, 1, 1), seg=16, rings=10):
 
 # ------------------------------------------------------------------ lichaam
 def build_body(s, J, R):
-    names = list(J.keys())
+    names = [n for n in J.keys() if n != "hc"]
     idx = {n: i for i, n in enumerate(names)}
     me = bpy.data.meshes.new("body")
     me.from_pydata([J[n] for n in names], [(idx[a], idx[b]) for a, b in graph_edges()], [])
@@ -216,9 +223,32 @@ def build_body(s, J, R):
     sub.render_levels = 3
     apply_modifiers(ob)
     # hoofd beeldhouwen en het lichaam gladder maken
+    # hoofd + nek uit het signed distance field (2 mm), met surface nets
+    hv, hq = sdf_head.build_head(np.array(J["hc"]), s["f"], s["m"])
+    hme = bpy.data.meshes.new("sdfhead")
+    hme.from_pydata([tuple(v) for v in hv], [], [tuple(int(i) for i in q) for q in hq])
+    hob = link(bpy.data.objects.new("sdfhead", hme))
+    hbm = bmesh.new()
+    hbm.from_mesh(hme)
+    bmesh.ops.remove_doubles(hbm, verts=hbm.verts, dist=1e-6)
+    bmesh.ops.recalc_face_normals(hbm, faces=hbm.faces)
+    bmesh.ops.smooth_vert(hbm, verts=hbm.verts, factor=0.35, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    hbm.to_mesh(hme)
+    hbm.free()
+    bo = ob.modifiers.new("uni", "BOOLEAN")
+    bo.operation = "UNION"
+    bo.object = hob
+    bo.solver = "EXACT"
+    apply_modifiers(ob)
+    bpy.data.objects.remove(hob)
+    print("hoofd: %d vertices uit surface nets" % len(hv))
     bm = bmesh.new()
     bm.from_mesh(ob.data)
-    sculpt_head(bm, J["head"], s["f"], s["m"], J["neck"].z + 0.035)
+    # de naad tussen nek en romp gladstrijken
+    nz = J["neck"].z
+    band = [v for v in bm.verts if nz - 0.07 < v.co.z < nz + 0.03]
+    for _ in range(3):
+        bmesh.ops.smooth_vert(bm, verts=band, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     # borst/heupen/buik (vormen die de skin-modifier mist)
     for v in bm.verts:
         p = v.co
@@ -239,7 +269,7 @@ def build_body(s, J, R):
             dd = p - c
             if p.y > 0 and dd.length < 0.15:
                 v.co.y += (0.03 if s["f"] else 0.02) * math.exp(-(dd.length / 0.08) ** 2)
-    bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v.co.z < J["neck"].z], factor=0.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v.co.z < J["neck"].z - 0.07], factor=0.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     bm.to_mesh(ob.data)
     bm.free()
     ob.data.materials.append(mat("body"))
@@ -247,9 +277,9 @@ def build_body(s, J, R):
 
 
 def add_ears_eyes(s, J, body):
-    c = J["head"]
+    c = J["hc"]
     parts = []
-    for sg in (-1, 1):
+    for sg in ():
         d = Vector((sg, 0.12, 0.02)).normalized()
         r = head_radius(d, s["f"], s["m"])
         ear = uv_sphere("ear", c + d * (r - 0.004) + Vector((0, 0.01, 0.005)), 0.03, scale=(0.32, 0.55, 1.0), seg=12, rings=8)
@@ -266,11 +296,10 @@ def add_ears_eyes(s, J, body):
         ear.data.materials.append(mat("body"))
         parts.append(ear)
     eyes = []
-    for sg in (-1, 1):
-        d = Vector((sg * 0.33, -0.93, 0.15)).normalized()
-        r = head_radius(d, s["f"], s["m"])
-        ec = c + d * (r - 0.0125)
-        e = uv_sphere("eye", ec, 0.0125, seg=20, rings=14)
+    sc = 0.95 if s["f"] else 1.0
+    for off in sdf_head.EYE_OFFSETS:
+        ec = c + Vector(off) * sc
+        e = uv_sphere("eye", ec, 0.0118 * sc, seg=20, rings=14)
         # UV1: positie rond de pupil (voorkant = -y)
         e.data.uv_layers.new(name="UVMap")
         e.data.uv_layers.new(name="zone")
@@ -292,7 +321,7 @@ def zone_uvs(ob, s, J):
         me.uv_layers.new(name="UVMap" if len(me.uv_layers) == 0 else "zone")
     uv0 = me.uv_layers[0].data
     uv1 = me.uv_layers[1].data
-    c = J["head"]
+    c = J["hc"]
     neck_z = J["neck"].z + 0.02
     sh_w = s["sh_w"]
     hip_z = J["thigh.L"].z
@@ -345,20 +374,69 @@ HAIR_STYLES = [
 ]
 
 
+def sdf_radius(d, s, c):
+    """Afstand van het hoofdmidden tot de huid in richting d (zoeken in het SDF)."""
+    lo, hi = 0.02, 0.2
+    for _ in range(18):
+        m = 0.5 * (lo + hi)
+        p = np.array([[c.x + d.x * m, c.y + d.y * m, c.z + d.z * m]], np.float32)
+        if sdf_head.head_sdf(p, np.array(c, np.float32), s["f"], s["m"])[0] < 0:
+            lo = m
+        else:
+            hi = m
+    return lo
+
+
+_RT = {}
+
+
+def radius_table(s, c, nt=64, npi=128):
+    """Straal van de schedel per richting (lat-long), in één keer gevectoriseerd gezocht."""
+    key = (s["f"], s["m"], round(c.z, 4))
+    if key in _RT:
+        return _RT[key]
+    th = np.linspace(0, math.pi, nt)
+    ph = np.linspace(0, 2 * math.pi, npi, endpoint=False)
+    T, Ph = np.meshgrid(th, ph, indexing="ij")
+    D = np.stack([np.sin(T) * np.cos(Ph), np.sin(T) * np.sin(Ph), np.cos(T)], -1).astype(np.float32)
+    lo = np.full(T.shape, 0.02, np.float32)
+    hi = np.full(T.shape, 0.2, np.float32)
+    cc = np.array(c, np.float32)
+    for _ in range(18):
+        m = 0.5 * (lo + hi)
+        P = cc + D * m[..., None]
+        inside = sdf_head.head_sdf(P, cc - np.array([0, 0.012, 0.025], np.float32), s["f"], s["m"]) < 0
+        lo = np.where(inside, m, lo)
+        hi = np.where(inside, hi, m)
+    _RT[key] = lo
+    return lo
+
+
 def hair_mesh(name, style, s, J, rnd):
     nm, hairline, length, vol, curl, ncards = style
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
     uvl = bm.loops.layers.uv.new("UVMap")
     zl = bm.loops.layers.uv.new("zone")
-    c = J["head"]
+    c = J["hc"] + Vector((0, 0.012, 0.025))
     if hairline is None:
         bm.to_mesh(me)
         bm.free()
         return link(bpy.data.objects.new(name, me))
 
+    tab = radius_table(s, c)
+
+    def hr(d):
+        th = math.acos(max(-1.0, min(1.0, d.z)))
+        ph = math.atan2(d.y, d.x) % (2 * math.pi)
+        fi, fj = th / math.pi * (tab.shape[0] - 1), ph / (2 * math.pi) * tab.shape[1]
+        i0, j0 = int(fi), int(fj) % tab.shape[1]
+        i1, j1 = min(i0 + 1, tab.shape[0] - 1), (j0 + 1) % tab.shape[1]
+        a, b = fi - int(fi), fj - int(fj)
+        return float((tab[i0, j0] * (1 - b) + tab[i0, j1] * b) * (1 - a) + (tab[i1, j0] * (1 - b) + tab[i1, j1] * b) * a)
+
     def scalp(d):
-        return c + d * (head_radius(d, s["f"], s["m"]) + 0.003 + vol)
+        return c + d * (hr(d) + 0.003 + vol)
 
     def on_scalp(d):
         side, fwd, up = d.x, -d.y, d.z
@@ -420,7 +498,7 @@ def hair_mesh(name, style, s, J, rnd):
             p = p + dirv * step
             # niet door het hoofd heen
             q = p - c
-            r = head_radius(q.normalized(), s["f"], s["m"]) + 0.006 + vol * 0.6
+            r = hr(q.normalized()) + 0.006 + vol * 0.6
             if q.length < r:
                 p = c + q.normalized() * r
         row = []
@@ -594,8 +672,8 @@ def preview(name, lod0, hair, J):
     link(cam)
     sc.camera = cam
     for tag, pos, tgt, lens in (("body", Vector((0.9, -3.2, 1.0)), Vector((0, 0, 0.9)), 50),
-                                ("face", Vector((0.22, -0.8, J["head"].z + 0.04)), J["head"] + Vector((0, -0.04, -0.01)), 70),
-                                ("face_hair", Vector((-0.3, -0.85, J["head"].z + 0.06)), J["head"] + Vector((0, -0.02, 0.0)), 60)):
+                                ("face", Vector((0.22, -0.8, J["hc"].z + 0.01)), J["hc"] + Vector((0, -0.05, -0.02)), 70),
+                                ("face_hair", Vector((-0.3, -0.85, J["hc"].z + 0.03)), J["hc"] + Vector((0, -0.02, 0.0)), 60)):
         hair.hide_render = tag == "face"
         cam.location = pos
         cam.data.lens = lens
@@ -615,13 +693,6 @@ def main():
         J, R = skeleton(s)
         body = build_body(s, J, R)
         ears, eyes = add_ears_eyes(s, J, body)
-        # oren aan het lichaam vastmaken
-        bpy.ops.object.select_all(action="DESELECT")
-        for o in ears:
-            o.select_set(True)
-        body.select_set(True)
-        bpy.context.view_layer.objects.active = body
-        bpy.ops.object.join()
         zone_uvs(body, s, J)
         hi = tri_count(body)
         arm = build_armature(J)
@@ -647,7 +718,7 @@ def main():
                 keep.add([v.index], wk, "REPLACE")
         for poly in body.data.polygons:
             poly.use_smooth = True
-        target0 = 20000.0
+        target0 = 24000.0
         r0 = min(1.0, target0 / max(1, tri_count(body)))
         lod0 = decimated_copy(body, "LOD0", r0)
         lod1 = decimated_copy(body, "LOD1", min(1.0, 6000.0 / max(1, tri_count(body))))

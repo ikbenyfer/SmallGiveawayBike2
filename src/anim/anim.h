@@ -1,6 +1,6 @@
 /* Procedurele animatie voor mensen: lopen, rennen, sprinten, stilstaan (ademen), springen en vallen,
  * met de 9 loopstijlen uit deel 1. Werkt op elk skelet uit tools/blender/humans.py (botten op naam).
- * Conventie (zie humans.py): draaien om de lokale x-as van een bot = naar voren buigen. */
+ * Draaiingen worden in modelruimte opgegeven (y omhoog, voorkant +z, links +x), los van de botassen. */
 #ifndef SGB_ANIM_H
 #define SGB_ANIM_H
 
@@ -22,6 +22,8 @@ typedef struct {
 typedef struct {
     int ok;
     int b[64];          /* index per rol (zie anim.c) */
+    V3 rest[64];        /* rustpositie van elk bot in modelruimte (uit de inverse bind) */
+    int order[64];      /* ouders vóór kinderen */
 } AnimRig;
 
 const char *anim_style_name(int s);

@@ -48,7 +48,16 @@ void anim_rig(const AssetSkel *sk, AnimRig *rig) {
                 snprintf(nm, sizeof nm, "%s%d.%c", FING[f], k + 1, s == 0 ? 'L' : 'R');
                 rig->b[B_FING0 + s * 15 + f * 3 + k] = assets_bone(sk, nm);
             }
-    rig->ok = rig->b[B_PELVIS] >= 0 && rig->b[B_THIGH_L] >= 0;
+    for (int b = 0; b < sk->nbones; b++) {
+        M4 w = m4_inverse(sk->ibm[b]);
+        rig->rest[b] = v3(w.m[12], w.m[13], w.m[14]);
+    }
+    /* volgorde: ouders eerst */
+    int done[64] = {0}, n = 0;
+    for (int pass = 0; pass < 16 && n < sk->nbones; pass++)
+        for (int b = 0; b < sk->nbones; b++)
+            if (!done[b] && (sk->parent[b] < 0 || done[sk->parent[b]])) { rig->order[n++] = b; done[b] = 1; }
+    rig->ok = rig->b[B_PELVIS] >= 0 && rig->b[B_THIGH_L] >= 0 && n == sk->nbones;
 }
 
 void anim_step(AnimState *st, float dt) {
@@ -63,10 +72,11 @@ void anim_step(AnimState *st, float dt) {
     st->time += dt;
 }
 
-/* lokale draaiing om de x-as (naar voren), y-as (om de botlengte) en z-as (opzij) */
-static Quat rot3(float pitch, float twist, float roll) {
-    Quat q = q_axis(v3(1, 0, 0), pitch);
-    q = q_mul(q, q_axis(v3(0, 1, 0), twist));
+/* draaiing in modelruimte: pitch om +x (rechtop = voorover, omlaag wijzend = naar achteren),
+ * yaw om +y, roll om +z (opzij) */
+static Quat rot3(float pitch, float yaw, float roll) {
+    Quat q = q_axis(v3(0, 1, 0), yaw);
+    q = q_mul(q, q_axis(v3(1, 0, 0), pitch));
     return q_mul(q, q_axis(v3(0, 0, 1), roll));
 }
 
@@ -84,71 +94,72 @@ void anim_pose(const AssetSkel *sk, const AnimRig *rig, const AnimState *st, flo
         float arm = (S->arm * (1 - run) + 0.65f * run) * mv;
         float knee = (S->knee * (1 - run) + 1.3f * run) * mv;
         float lean = (S->lean * (1 - run) + 0.18f * run) * mv + 0.02f;
-        float breath = sinf(st->time * 1.6f) * 0.025f * (1.0f - mv);
-        /* armen omlaag uit de A-houding (34 graden opzij in het model) */
-        float arm_down = 0.50f - S->arm_out;
-        int B = B_COUNT;
-        (void)B;
+        float breath = sinf(st->time * 1.6f) * 0.02f * (1.0f - mv);
+        float arm_down = 0.52f - S->arm_out;                  /* uit de A-houding (34 graden) naar beneden */
 #define BI(r) rig->b[r]
 #define ADD(r, q) do { if (BI(r) >= 0) add[BI(r)] = q_mul(add[BI(r)], (q)); } while (0)
-        /* romp */
-        ADD(B_PELVIS, rot3(0, S->hip * s * mv, S->hip * 0.4f * c * mv));
-        ADD(B_SPINE1, rot3(lean * 0.4f + breath, -S->hip * 0.6f * s * mv, -st->turn * 0.05f));
+        ADD(B_PELVIS, rot3(0, S->hip * s * mv, S->hip * 0.35f * c * mv));
+        ADD(B_SPINE1, rot3(lean * 0.4f + breath, -S->hip * 0.6f * s * mv, -st->turn * 0.04f));
         ADD(B_SPINE2, rot3(lean * 0.3f + breath, -0.08f * s * mv, 0));
         ADD(B_SPINE3, rot3(lean * 0.3f + breath * 0.5f, -0.05f * s * mv, 0));
         ADD(B_NECK, rot3(-lean * 0.5f, 0.04f * s * mv, 0));
-        ADD(B_HEAD, rot3(-lean * 0.4f + 0.02f * sinf(st->time * 0.7f), 0.05f * s * mv + 0.08f * sinf(st->time * 0.31f) * (1 - mv), 0));
-        /* benen: L en R in tegenfase */
+        ADD(B_HEAD, rot3(-lean * 0.4f + 0.02f * sinf(st->time * 0.7f), 0.05f * s * mv + 0.1f * sinf(st->time * 0.31f) * (1 - mv), 0));
         for (int side = 0; side < 2; side++) {
-            float sg = side == 0 ? 1.0f : -1.0f;
-            float sp = s * sg, cp = c * sg;
+            float sg = side == 0 ? 1.0f : -1.0f;      /* L = +x */
+            float sp = s * sg;
             int th = side == 0 ? B_THIGH_L : B_THIGH_R, ca = side == 0 ? B_CALF_L : B_CALF_R, ft = side == 0 ? B_FOOT_L : B_FOOT_R;
-            float lift = fmaxf(0.0f, sinf(ph * 1.0f + (side ? SGB_PI : 0.0f) + 1.2f));
-            float th_p = leg * sp + (st->air * 0.5f);
-            float kn = -(knee * lift + 0.04f + st->air * 0.9f);
-            ADD(th, rot3(th_p, 0, 0));
+            float lift = fmaxf(0.0f, sinf(ph + (side ? SGB_PI : 0.0f) + 1.2f));
+            float swing = leg * sp + st->air * 0.6f;           /* + = been naar voren */
+            float kn = knee * lift + 0.04f + st->air * 1.0f;   /* + = knie buigt */
+            ADD(th, rot3(-swing, 0, 0));
             ADD(ca, rot3(kn, 0, 0));
-            ADD(ft, rot3(-th_p * 0.5f - kn * 0.4f + 0.05f * cp * mv, 0, 0));
-            /* armen: tegenovergesteld aan het been aan dezelfde kant */
+            ADD(ft, rot3(-kn * 0.45f + swing * 0.35f, 0, 0));
             int ua = side == 0 ? B_UARM_L : B_UARM_R, fa = side == 0 ? B_FARM_L : B_FARM_R, cl = side == 0 ? B_CLAV_L : B_CLAV_R;
             int hd = side == 0 ? B_HAND_L : B_HAND_R;
-            float out = side == 0 ? -1.0f : 1.0f;     /* teken van "naar binnen draaien" verschilt per kant */
-            float fall_out = st->fall * 1.1f;
-            ADD(cl, rot3(0, 0, out * (S->shrug - 0.02f * s * sg * mv)));
-            ADD(ua, rot3(-arm * sp, 0, out * (arm_down - fall_out)));
-            ADD(fa, rot3(S->elbow * (1 - run) * 0.7f + 1.2f * run * mv + 0.15f + 0.25f * fmaxf(0.0f, -sp) * mv, 0, 0));
-            ADD(hd, rot3(0.05f, 0, 0));
-            /* vingers licht gekromd (rennen: vuist) */
+            float in = side == 0 ? -1.0f : 1.0f;       /* roll-teken om de arm naar het lichaam te halen */
+            float fall_out = st->fall * 1.2f;
+            ADD(cl, rot3(0, 0, -in * S->shrug));
+            ADD(ua, rot3(arm * sp, 0, in * (arm_down - fall_out)));   /* arm zwaait tegengesteld aan het been */
+            ADD(fa, rot3(-(S->elbow * (1 - run) * 0.6f + 1.25f * run * mv + 0.18f + 0.3f * fmaxf(0.0f, -sp) * mv), 0, 0));
+            ADD(hd, rot3(0, 0, in * 0.08f));
             for (int f = 0; f < 5; f++)
                 for (int k = 0; k < 3; k++) {
-                    float curl = (f == 0 ? 0.15f : 0.25f + 0.1f * k) + run * (f == 0 ? 0.3f : 0.9f);
-                    ADD(B_FING0 + side * 15 + f * 3 + k, rot3(0, 0, -out * curl));
+                    float curl = (f == 0 ? 0.12f : 0.22f + 0.12f * k) + run * (f == 0 ? 0.3f : 0.8f);
+                    ADD(B_FING0 + side * 15 + f * 3 + k, rot3(0, 0, in * curl));
                 }
         }
 #undef ADD
 #undef BI
         float bounce = (S->bounce * (1 - run) + 0.06f * run) * mv;
-        root_off = v3(0, -bounce * (1.0f - fabsf(c)) * 0.5f + bounce * 0.25f, 0);
+        root_off = v3(0, -bounce * (1.0f - fabsf(c)) * 0.5f + bounce * 0.25f - 0.02f * mv, 0);
     }
-    /* hiërarchie doorlopen (ouders staan in glTF vóór de kinderen; voor de zekerheid meerdere rondes) */
-    M4 world[ASSET_MAX_BONES];
-    int done[ASSET_MAX_BONES] = {0};
-    int left = sk->nbones;
-    for (int pass = 0; pass < 8 && left > 0; pass++)
-        for (int b = 0; b < sk->nbones; b++) {
-            if (done[b]) continue;
-            int p = sk->parent[b];
-            if (p >= 0 && !done[p]) continue;
-            V3 t = sk->rest_t[b];
-            if (p < 0) t = v3add(t, root_off);
-            M4 local = m4_trs_q(t, q_mul(sk->rest_r[b], add[b]), sk->rest_s[b]);
-            world[b] = p >= 0 ? m4_mul(world[p], local) : m4_mul(sk->root_parent, local);
-            done[b] = 1;
-            left--;
+    /* posen in modelruimte: D_kind = D_ouder * delta; de gewrichten volgen de draaiing van de ouder */
+    Quat acc[ASSET_MAX_BONES];
+    V3 pos[ASSET_MAX_BONES];
+    for (int n = 0; n < sk->nbones; n++) {
+        int b = rig->ok ? rig->order[n] : n;
+        int p = sk->parent[b];
+        if (p < 0) {
+            acc[b] = add[b];
+            pos[b] = v3add(rig->rest[b], root_off);
+        } else {
+            acc[b] = q_norm(q_mul(acc[p], add[b]));
+            M4 rp = m4_trs_q(v3(0, 0, 0), acc[p], v3(1, 1, 1));
+            pos[b] = v3add(pos[p], m4_mulp(rp, v3sub(rig->rest[b], rig->rest[p])));
         }
+    }
     for (int b = 0; b < R_MAX_BONES; b++) {
         float *o = rows + b * 12;
-        M4 m = b < sk->nbones ? m4_mul(world[b], sk->ibm[b]) : m4_identity();
+        M4 m = m4_identity();
+        if (b < sk->nbones) {
+            /* huid = T(positie) * R(draaiing) * T(-rustpositie) */
+            M4 r = m4_trs_q(v3(0, 0, 0), acc[b], v3(1, 1, 1));
+            V3 rr = m4_mulp(r, rig->rest[b]);
+            m = r;
+            m.m[12] = pos[b].x - rr.x;
+            m.m[13] = pos[b].y - rr.y;
+            m.m[14] = pos[b].z - rr.z;
+        }
         for (int r = 0; r < 3; r++)
             for (int k = 0; k < 4; k++) o[r * 4 + k] = m.m[k * 4 + r];
     }

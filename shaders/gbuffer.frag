@@ -208,20 +208,20 @@ void main() {
                     vec2 f = vec2(vUv1.x - 10.0, vUv1.y);
                     float ax = abs(f.x);
                     // wenkbrauwen
-                    float brow = smoothstep(0.012, 0.0, abs(f.y - (0.205 - 3.0 * (ax - 0.095) * (ax - 0.095)))) * step(0.04, ax) * step(ax, 0.16);
+                    float brow = smoothstep(0.014, 0.0, abs(f.y - (0.245 - 3.0 * (ax - 0.105) * (ax - 0.105)))) * step(0.045, ax) * step(ax, 0.17);
                     albedo = mix(albedo, hair_color(vMat.x) * 0.8, brow * 0.85);
                     // lippen en mondlijn
-                    float lips = smoothstep(0.08, 0.05, ax) * smoothstep(0.31, 0.29, -f.y) * smoothstep(0.18, 0.2, -f.y);
+                    float lips = smoothstep(0.085, 0.06, ax) * smoothstep(0.43, 0.41, -f.y) * smoothstep(0.31, 0.33, -f.y);
                     albedo = mix(albedo, albedo * vec3(0.95, 0.62, 0.6), lips * 0.8);
-                    albedo *= 1.0 - 0.5 * smoothstep(0.007, 0.0, abs(-f.y - 0.245)) * step(ax, 0.07);
+                    albedo *= 1.0 - 0.5 * smoothstep(0.007, 0.0, abs(-f.y - 0.372)) * step(ax, 0.075);
                     rough = mix(rough, 0.35, lips);
                     // stoppels
                     if (stubble) {
-                        float beard = smoothstep(-0.12, -0.2, f.y) * smoothstep(0.38, 0.28, ax) * (1.0 - lips);
+                        float beard = smoothstep(-0.22, -0.3, f.y) * smoothstep(0.42, 0.3, ax) * (1.0 - lips);
                         albedo = mix(albedo, albedo * vec3(0.55, 0.55, 0.6), beard * 0.55 * (0.7 + 0.3 * hash12(floor(vWorld.xz * 300.0))));
                     }
                     // blos op de wangen
-                    albedo = mix(albedo, albedo * vec3(1.05, 0.88, 0.86), smoothstep(0.12, 0.0, length(vec2(ax - 0.17, f.y + 0.04))) * 0.6);
+                    albedo = mix(albedo, albedo * vec3(1.05, 0.88, 0.86), smoothstep(0.12, 0.0, length(vec2(ax - 0.17, f.y + 0.12))) * 0.6);
                 }
             } else if (zone == 1) {
                 vec4 A = tex_layer(uClothLayers.y, vUv, nm, orm);
