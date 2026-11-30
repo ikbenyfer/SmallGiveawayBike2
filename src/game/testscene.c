@@ -3,6 +3,7 @@
  * De echte wijk (Old Giveaway) komt in mijlpaal 5. */
 #include "testscene.h"
 #include "shops.h"
+#include "roads.h"
 #include "../assets/assets.h"
 #include "../core/jobs.h"
 #include "../core/log.h"
@@ -13,9 +14,10 @@
 
 enum { MESH_PLANE, MESH_BOX, MESH_SPHERE, MESH_CYL, MESH_COUNT };
 
-#define MAX_INST 4096
-#define MAX_LAMPS 512
-#define MAX_PLACE 1024
+#define MAX_INST 12288
+#define MAX_LAMPS 1024
+#define MAX_PLACE 4096
+#define MAX_SOLID 64
 #define MAX_KIND 96
 
 typedef struct { char name[48], kind[16]; float w, d; } BKind;
@@ -38,6 +40,10 @@ static struct {
     RInstance *tmp;
     JobGroup jobs;
     int uploaded;
+    float solid[MAX_SOLID][4];   /* losse blokken (casino, kademuur): x, z, halve breedtes */
+    int nsolid;
+    V3 cam;
+    int m_water;
     int m_asphalt, m_sidewalk, m_concrete, m_grass, m_metal;
 } S;
 
@@ -135,6 +141,43 @@ static void row_of_buildings(unsigned *rng, int along_z, float from, float to, f
     }
 }
 
+/* rij gebouwen langs een straat op positie 'base' (x of z van de middellijn); flavor: 0 = naar afstand,
+ * 1 = torens/kantoren (Freebie Heights), 2 = walk-ups/rijtjeshuizen (Raffle Row) */
+static int pick_flavor(unsigned *rng, float dist, int flavor) {
+    if (flavor == 1) return pick_kind(rng, rng_f(rng) < 0.7f ? 10.0f : 60.0f);
+    if (flavor == 2) return pick_kind(rng, rng_f(rng) < 0.3f ? 60.0f : 150.0f);
+    return pick_kind(rng, dist);
+}
+
+static void row_at(unsigned *rng, int along_z, float from, float to, float base, float front, float side, float face, int flavor) {
+    float dir = to > from ? 1.0f : -1.0f;
+    float t = from;
+    while (1) {
+        int k = pick_flavor(rng, fabsf(t) * 0.5f + fabsf(base) * 0.5f, flavor);
+        if (k < 0 || S.nplace >= MAX_PLACE) return;
+        BKind *bk = &S.kinds[k];
+        float w = bk->w, d = bk->d;
+        if ((dir > 0 && t + w > to) || (dir < 0 && t - w < to)) return;
+        float mid = t + dir * w * 0.5f;
+        float off = base + side * (front + d * 0.5f);
+        V3 c = along_z ? v3(off, 0, mid) : v3(mid, 0, off);
+        Place *p = &S.place[S.nplace++];
+        p->kind = k;
+        p->m = m4_mul(m4_translate(c), m4_rot_y(face));
+        p->c = c;
+        p->hx = along_z ? d * 0.5f : w * 0.5f;
+        p->hz = along_z ? w * 0.5f : d * 0.5f;
+        if (along_z && rng_f(rng) < 0.45f && strcmp(bk->kind, "rowhouse") != 0) neon_sign(rng, base + side * front, mid, -side, w * 0.5f);
+        t += dir * (w + rng_range(rng, 0.2f, 1.2f));
+    }
+}
+
+static void solid(float x, float z, float hx, float hz) {
+    if (S.nsolid >= MAX_SOLID) return;
+    S.solid[S.nsolid][0] = x; S.solid[S.nsolid][1] = z; S.solid[S.nsolid][2] = hx; S.solid[S.nsolid][3] = hz;
+    S.nsolid++;
+}
+
 static void read_kinds(void) {
     char p[1024];
     char *txt = util_read_file(util_path("data/models/buildings.txt", p, sizeof p), NULL);
@@ -202,20 +245,22 @@ static void build_job(void *unused) {
     if (g) g->albedo[0] = g->albedo[1] = g->albedo[2] = 0.42f;
     /* hoofdstraat (z) en dwarsstraat (x) */
     tbox(0, 0, 90, 16, 0.03f, 520, S.m_asphalt, 1);
-    tbox(0, 0, 0, 320, 0.032f, 16, S.m_asphalt, 1);
+    tbox(0, 0, 0, 400, 0.032f, 16, S.m_asphalt, 1);
     /* stoepen */
     for (int s = -1; s <= 1; s += 2) {
         tbox(s * 10.5f, 0, -84, 5, 0.15f, 142, S.m_sidewalk, 3);
         tbox(s * 10.5f, 0, 84, 5, 0.15f, 142, S.m_sidewalk, 3);
         tbox(-84, 0, s * 10.5f, 142, 0.15f, 5, S.m_sidewalk, 3);
         tbox(84, 0, s * 10.5f, 142, 0.15f, 5, S.m_sidewalk, 3);
+        tbox(171, 0, s * 10.5f, 32, 0.15f, 5, S.m_sidewalk, 3);
+        tbox(-171, 0, s * 10.5f, 32, 0.15f, 5, S.m_sidewalk, 3);
     }
     /* wegmarkering */
     for (float z = -165; z < 345; z += 6) {
         if (z > -10 && z < 10) continue;
         box(0, 0, z, 0.15f, 0.04f, 3.0f, 0.75f, 0.73f, 0.68f, 0.6f, 0);
     }
-    for (float x = -155; x < 155; x += 6) {
+    for (float x = -187; x < 187; x += 6) {
         if (x > -10 && x < 10) continue;
         box(x, 0, 0, 3.0f, 0.042f, 0.15f, 0.75f, 0.73f, 0.68f, 0.6f, 0);
     }
@@ -243,6 +288,164 @@ static void build_job(void *unused) {
         float face_x = s > 0 ? SGB_PI : 0.0f;          /* +z-kant kijkt naar -z */
         row_of_buildings(&rng, 0, -44.0f, -150.0f, 13.0f, (float)s, face_x);
         row_of_buildings(&rng, 0, 44.0f, 150.0f, 13.0f, (float)s, face_x);
+    }
+
+    /* ---- de ring: Raffle Road, Freebie Heights Ave, Dock Road, Jackpot Avenue (zie roads.c) */
+    for (int r = 2; r < NROADS; r++) {
+        const Road *Rd = &ROADS[r];
+        float mid = (Rd->a0 + Rd->a1) * 0.5f, len = Rd->a1 - Rd->a0 + 16.0f;
+        if (Rd->axis == 0) tbox(Rd->c, 0, mid, 16, 0.031f, len, S.m_asphalt, 1);
+        else tbox(mid, 0, Rd->c, len, 0.033f, 16, S.m_asphalt, 1);
+        /* stukken tussen de kruisingen */
+        float cuts[8];
+        int nc = 0;
+        cuts[nc++] = Rd->a0 - 8.0f;
+        for (int q = 0; q < NROADS; q++) {
+            const Road *Q = &ROADS[q];
+            if (Q->axis == Rd->axis || Rd->c < Q->a0 - 1 || Rd->c > Q->a1 + 1 || Q->c < Rd->a0 - 1 || Q->c > Rd->a1 + 1) continue;
+            if (nc < 7) cuts[nc++] = Q->c;
+        }
+        cuts[nc++] = Rd->a1 + 8.0f;
+        for (int i = 0; i < nc; i++)   /* sorteren */
+            for (int j = i + 1; j < nc; j++) if (cuts[j] < cuts[i]) { float tmp = cuts[i]; cuts[i] = cuts[j]; cuts[j] = tmp; }
+        for (int i = 0; i + 1 < nc; i++) {
+            float s0 = cuts[i] + (i == 0 ? 0.0f : 13.0f), s1 = cuts[i + 1] - (i + 2 == nc ? 0.0f : 13.0f);
+            if (s1 - s0 < 4.0f) continue;
+            float sm = (s0 + s1) * 0.5f, sl = s1 - s0;
+            for (int s = -1; s <= 1; s += 2) {
+                int docks = Rd->c < -230.0f && Rd->axis == 1 && s < 0;   /* zuidkant van Dock Road: de kade */
+                if (Rd->axis == 0) tbox(Rd->c + s * 10.5f, 0, sm, 5, 0.15f, sl, S.m_sidewalk, 3);
+                else tbox(sm, 0, Rd->c + s * 10.5f, sl, 0.15f, 5, S.m_sidewalk, 3);
+                /* lantaarns om de 30 m */
+                for (float a = s0 + 8.0f; a < s1 - 4.0f; a += 30.0f) {
+                    if (Rd->axis == 0) lamp_post(Rd->c + s * 8.7f, a + (s > 0 ? 0 : 15), s > 0 ? -SGB_PI * 0.5f : SGB_PI * 0.5f);
+                    else lamp_post(a + (s > 0 ? 0 : 15), Rd->c + s * 8.7f, s > 0 ? SGB_PI : 0.0f);
+                }
+                if (docks) continue;
+                /* gebouwen; Raffle Road = rijtjeshuizen, Freebie Heights Ave = torens */
+                int flavor = Rd->axis == 0 ? (Rd->c < 0 ? 2 : 1) : 0;
+                float b0 = s0 + 1.0f, b1 = s1 - 1.0f;
+                if (Rd->axis == 1 && Rd->c < -230.0f && b0 < 35.0f && b1 > -35.0f) {   /* plein openhouden */
+                    if (b0 < -35.0f) row_at(&rng, 0, b0, -35.0f, Rd->c, 13.0f, (float)s, s > 0 ? SGB_PI : 0.0f, flavor);
+                    if (b1 > 35.0f) row_at(&rng, 0, 35.0f, b1, Rd->c, 13.0f, (float)s, s > 0 ? SGB_PI : 0.0f, flavor);
+                    continue;
+                }
+                if (Rd->axis == 0) row_at(&rng, 1, b0, b1, Rd->c, 13.0f, (float)s, s > 0 ? -H : H, flavor);
+                else row_at(&rng, 0, b0, b1, Rd->c, 13.0f, (float)s, s > 0 ? SGB_PI : 0.0f, flavor);
+            }
+        }
+        /* wegmarkering */
+        for (float a = Rd->a0; a < Rd->a1; a += 6.0f) {
+            int near_x = 0;
+            for (int i = 1; i + 1 < nc; i++) if (fabsf(a - cuts[i]) < 10.0f) near_x = 1;
+            if (near_x) continue;
+            if (Rd->axis == 0) box(Rd->c, 0, a, 0.15f, 0.04f, 3.0f, 0.75f, 0.73f, 0.68f, 0.6f, 0);
+            else box(a, 0, Rd->c, 3.0f, 0.042f, 0.15f, 0.75f, 0.73f, 0.68f, 0.6f, 0);
+        }
+    }
+    /* verkeerslichten op alle kruisingen buiten het midden */
+    for (int r = 0; r < NROADS; r++)
+        for (int q = 0; q < NROADS; q++) {
+            const Road *A = &ROADS[r], *B = &ROADS[q];
+            if (A->axis != 0 || B->axis != 1) continue;
+            if (A->c < B->a0 - 1 || A->c > B->a1 + 1 || B->c < A->a0 - 1 || B->c > A->a1 + 1) continue;
+            if (A->c == 0.0f && B->c == 0.0f) continue;   /* midden: hieronder al */
+            float x = A->c, z = B->c;
+            place("prop_traffic_light", x + 8.8f, 0.15f, z - 8.8f, -SGB_PI * 0.5f, 0.2f);
+            place("prop_traffic_light", x - 8.8f, 0.15f, z + 8.8f, SGB_PI * 0.5f, 0.2f);
+            place("prop_traffic_light", x + 8.8f, 0.15f, z + 8.8f, SGB_PI, 0.2f);
+            place("prop_traffic_light", x - 8.8f, 0.15f, z - 8.8f, 0.0f, 0.2f);
+        }
+
+    /* ---- FREEBIE HEIGHTS (zuidoost): torens in het blok */
+    for (int s = -1; s <= 1; s += 2) {
+        row_at(&rng, 0, 52.0f, 172.0f, -105.0f, 0.5f, (float)s, s > 0 ? SGB_PI : 0.0f, 1);
+        row_at(&rng, 0, 52.0f, 172.0f, -165.0f, 0.5f, (float)s, s > 0 ? SGB_PI : 0.0f, 1);
+    }
+    /* ---- RAFFLE ROW (zuidwest): rijtjeshuizen en walk-ups */
+    for (int s = -1; s <= 1; s += 2) {
+        row_at(&rng, 0, -52.0f, -172.0f, -105.0f, 0.5f, (float)s, s > 0 ? SGB_PI : 0.0f, 2);
+        row_at(&rng, 0, -52.0f, -172.0f, -165.0f, 0.5f, (float)s, s > 0 ? SGB_PI : 0.0f, 2);
+    }
+
+    /* ---- PRIZE DOCKS (zuid): kade, containers, kranen, water */
+    {
+        tbox(0, 0, -263.0f, 440.0f, 0.16f, 26.0f, S.m_concrete, 4);              /* kade */
+        tbox(0, -0.6f, DOCKS_Z - 0.4f, 440.0f, 0.78f, 0.8f, S.m_concrete, 4);   /* kademuur */
+        RInstance *w = box(0, -0.3f, DOCKS_Z - 300.0f, 1400.0f, 0.32f, 600.0f, 0.02f, 0.035f, 0.04f, 0.04f, 0);
+        if (w && S.m_water >= 0) { w->pattern = 100.0f + S.m_water; }
+        solid(0, DOCKS_Z - 300.0f, 700.0f, 299.0f);
+        unsigned cr = 4711u;
+        static const float cc[6][3] = {{0.55f, 0.12f, 0.08f}, {0.08f, 0.25f, 0.45f}, {0.15f, 0.4f, 0.2f}, {0.7f, 0.5f, 0.1f}, {0.4f, 0.4f, 0.42f}, {0.6f, 0.25f, 0.1f}};
+        for (float x = -185.0f; x < 185.0f; x += 7.0f) {
+            if (fabsf(x) < 30.0f || fabsf(fabsf(x) - 100.0f) < 10.0f) continue;   /* doorgangen */
+            int stack = 1 + (int)(rng_next(&cr) % 3);
+            for (int k = 0; k < stack; k++) {
+                const float *c = cc[rng_next(&cr) % 6];
+                RInstance *ct = box(x, 0.16f + k * 2.6f, -262.0f, 2.45f, 2.6f, 6.1f, c[0], c[1], c[2], 0.55f, 0);
+                if (ct) ct->metal = 0.6f;
+            }
+            solid(x, -262.0f, 1.3f, 3.1f);
+            if (S.nsolid >= MAX_SOLID - 8) break;
+        }
+        for (int k = 0; k < 3; k++) {   /* kranen */
+            float x = -120.0f + k * 115.0f;
+            for (int l = 0; l < 4; l++) {
+                float lx = x + (l & 1 ? 5.0f : -5.0f), lz = -268.0f + (l & 2 ? 6.0f : -6.0f);
+                RInstance *leg = box(lx, 0.16f, lz, 0.8f, 24.0f, 0.8f, 0.75f, 0.55f, 0.1f, 0.5f, 0);
+                if (leg) leg->metal = 0.8f;
+            }
+            RInstance *beam = box(x, 24.0f, -275.0f, 2.0f, 2.0f, 48.0f, 0.75f, 0.55f, 0.1f, 0.5f, 0);
+            if (beam) beam->metal = 0.8f;
+            box(x, 26.0f, -262.0f, 6.0f, 3.5f, 6.0f, 0.2f, 0.2f, 0.22f, 0.6f, 0);
+            lamp(x, 23.0f, -268.0f, 30.0f, 1.0f, 0.9f, 0.7f, 140.0f, 0);
+            RInstance *rl = box(x, 26.0f, -299.0f, 0.4f, 0.4f, 0.4f, 1.0f, 0.1f, 0.1f, 0.3f, 0);
+            if (rl) { rl->emis_color[0] = 1.0f; rl->emis_color[1] = 0.05f; rl->emis_color[2] = 0.05f; rl->emissive = 6.0f; }
+        }
+        for (float x = -190.0f; x < 190.0f; x += 12.0f) box(x, 0.16f, DOCKS_Z + 0.8f, 0.35f, 0.5f, 0.35f, 0.08f, 0.08f, 0.09f, 0.5f, 0);   /* bolders */
+    }
+
+    /* ---- BONUS PARK (noordoost) */
+    {
+        float cx = (PARK_X0 + PARK_X1) * 0.5f, cz = (PARK_Z0 + PARK_Z1) * 0.5f;
+        tbox(cx, 0, cz, PARK_X1 - PARK_X0, 0.06f, PARK_Z1 - PARK_Z0, S.m_grass, 4);
+        tbox(cx, 0, cz, 3.0f, 0.075f, PARK_Z1 - PARK_Z0, S.m_sidewalk, 3);    /* paden */
+        tbox(cx, 0, cz, PARK_X1 - PARK_X0, 0.074f, 3.0f, S.m_sidewalk, 3);
+        RInstance *pond = box(cx + 18.0f, 0.0f, cz + 40.0f, 22.0f, 0.08f, 16.0f, 0.03f, 0.05f, 0.06f, 0.03f, 0);
+        if (pond && S.m_water >= 0) pond->pattern = 100.0f + S.m_water;
+        solid(cx + 18.0f, cz + 40.0f, 10.5f, 7.5f);
+        unsigned pr = 99u;
+        static const char *pt[] = {"tree_oak_0", "tree_oak_1", "tree_linden_0", "tree_linden_1", "tree_pine_0"};
+        for (int i = 0; i < 70; i++) {
+            float x = rng_range(&pr, PARK_X0 + 4.0f, PARK_X1 - 4.0f), z = rng_range(&pr, PARK_Z0 + 4.0f, PARK_Z1 - 4.0f);
+            if (fabsf(x - cx) < 4.0f || fabsf(z - cz) < 4.0f) continue;
+            if (fabsf(x - cx - 18.0f) < 14.0f && fabsf(z - cz - 40.0f) < 11.0f) continue;
+            place(pt[rng_next(&pr) % 5], x, 0.06f, z, rng_range(&pr, 0, 6.28f), 0.4f);
+        }
+        for (int i = 0; i < 8; i++) {
+            place("prop_bench", cx + 2.6f, 0.07f, PARK_Z0 + 15.0f + i * 20.0f, -SGB_PI * 0.5f, 0.3f);
+            if (i % 2 == 0) lamp_post(cx - 2.2f, PARK_Z0 + 10.0f + i * 20.0f, SGB_PI * 0.5f);
+        }
+    }
+
+    /* ---- JACKPOT CASINO (noordwest): goud en neon */
+    {
+        float cx = -105.0f, cz = 150.0f;
+        tbox(cx, 0, cz, 120.0f, 0.04f, 110.0f, S.m_asphalt, 1);                 /* parkeerterrein */
+        box(cx, 0.0f, cz + 15.0f, 70.0f, 26.0f, 44.0f, 0.06f, 0.05f, 0.05f, 0.35f, 0);
+        solid(cx, cz + 15.0f, 35.5f, 22.5f);
+        for (int k = 0; k < 5; k++) {   /* gouden banden */
+            RInstance *b = box(cx, 3.0f + k * 5.0f, cz - 7.1f, 70.4f, 0.5f, 0.3f, 0.9f, 0.7f, 0.2f, 0.25f, 0);
+            if (b) { b->metal = 1.0f; b->emis_color[0] = 1.0f; b->emis_color[1] = 0.7f; b->emis_color[2] = 0.2f; b->emissive = 1.5f; }
+        }
+        RInstance *sign = box(cx, 27.0f, cz - 5.0f, 40.0f, 6.0f, 1.0f, 0.1f, 0.1f, 0.1f, 0.3f, 0);
+        if (sign) { sign->emis_color[0] = 1.0f; sign->emis_color[1] = 0.8f; sign->emis_color[2] = 0.15f; sign->emissive = 4.0f; }
+        lamp(cx, 26.0f, cz - 12.0f, 45.0f, 1.0f, 0.75f, 0.25f, 220.0f, 1);
+        RInstance *door = box(cx, 0.0f, cz - 7.3f, 10.0f, 4.0f, 0.4f, 0.9f, 0.6f, 0.2f, 0.3f, 0);
+        if (door) { door->emis_color[0] = 1.0f; door->emis_color[1] = 0.6f; door->emis_color[2] = 0.2f; door->emissive = 2.0f; }
+        for (int i = 0; i < 6; i++) lamp_post(cx - 50.0f + i * 20.0f, cz - 40.0f, 0.0f);
+        for (int i = 0; i < 10; i++)   /* parkeervakken */
+            box(cx - 45.0f + i * 10.0f, 0.0f, cz - 30.0f, 0.15f, 0.045f, 5.0f, 0.8f, 0.8f, 0.75f, 0.6f, 0);
     }
 
     /* straatlantaarns */
@@ -452,6 +655,7 @@ void testscene_start(void) {
     S.m_sidewalk = assets_material("sidewalk");
     S.m_concrete = assets_material("concrete");
     S.m_grass = assets_material("grass");
+    S.m_water = assets_material("water");
     S.m_metal = assets_material("metal_black");
     job_push(&S.jobs, build_job, NULL);
 }
@@ -498,6 +702,7 @@ static void frustum(const M4 *vp, Plane pl[6]) {
 }
 
 void testscene_update(const RCamera *cam, float shadow_dist) {
+    S.cam = cam->pos;
     if (!S.uploaded) return;
     M4 vp = m4_mul(cam->proj, cam->view);
     Plane pl[6];
@@ -547,6 +752,8 @@ void testscene_update(const RCamera *cam, float shadow_dist) {
 int testscene_lamp_count(void) { return S.nlamps; }
 
 int testscene_blocked(float x, float z, float r) {
+    for (int i = 0; i < S.nsolid; i++)
+        if (fabsf(x - S.solid[i][0]) < S.solid[i][2] + r && fabsf(z - S.solid[i][1]) < S.solid[i][3] + r) return 1;
     for (int i = 0; i < S.nplace; i++) {
         const Place *p = &S.place[i];
         if (fabsf(x - p->c.x) < p->hx + r && fabsf(z - p->c.z) < p->hz + r) return 1;
@@ -598,6 +805,8 @@ const RPointLight *testscene_lights(float night, int *n) {
     if (night > 0.05f) {
         for (int i = 0; i < S.nlamps; i++) {
             RPointLight l = S.lamps[i];
+            float dx = l.pos[0] - S.cam.x, dz = l.pos[2] - S.cam.z;
+            if (dx * dx + dz * dz > 170.0f * 170.0f) continue;   /* ver weg: valt toch weg in de mist */
             if (S.lamp_kind[i] != 2) l.intensity *= smoothf(0.05f, 0.9f, night);
             S.frame_lights[k++] = l;
         }
@@ -615,6 +824,11 @@ int testscene_footprints(float *out, int max) {
         const Place *p = &S.place[i];
         if (S.kinds[p->kind].kind[0] == 'p' || S.kinds[p->kind].kind[0] == 't') continue;   /* geen props/bomen */
         out[n * 4] = p->c.x; out[n * 4 + 1] = p->c.z; out[n * 4 + 2] = p->hx; out[n * 4 + 3] = p->hz;
+        n++;
+    }
+    for (int i = 0; i < S.nsolid && n < max; i++) {
+        if (S.solid[i][2] > 300.0f) continue;
+        out[n * 4] = S.solid[i][0]; out[n * 4 + 1] = S.solid[i][1]; out[n * 4 + 2] = S.solid[i][2]; out[n * 4 + 3] = S.solid[i][3];
         n++;
     }
     return n;

@@ -6,6 +6,7 @@
 #include "gamestate.h"
 #include "people.h"
 #include "shops.h"
+#include "roads.h"
 #include "testscene.h"
 #include <stdio.h>
 #include <string.h>
@@ -267,27 +268,39 @@ static void shop_icon(float x, float y, float s, int i) {
 void ui_draw(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol, int nm) {
     if (U.mode == UI_NONE) return;
     if (U.mode == UI_MAP) {
-        /* grote kaart: 320 x 360 m rond het centrum */
-        float sc = fminf(w, h) * 0.85f / 360.0f;
-        float cx = w * 0.5f, cy = h * 0.5f;
+        /* grote kaart: hele stad (ongeveer 460 x 660 m), noorden (+z) boven, +x links */
+        float sc = fminf(w * 0.92f / 470.0f, h * 0.86f / 680.0f);
+        float cx = w * 0.5f, cy = h * 0.53f - 30.0f * sc;   /* kaartmidden op z = 30 */
+#define KX(x) (cx - (x) * sc)
+#define KZ(z) (cy - ((z) - 30.0f) * sc)
         r_rect(0, 0, (float)w, (float)h, 10, 12, 16, 220);
-        float fp[1024 * 4];
-        int nf = testscene_footprints(fp, 1024);
-        r_rect(cx - 160 * sc, cy - 8 * sc, 320 * sc, 16 * sc, 70, 70, 75, 255);          /* dwarsstraat */
-        r_rect(cx - 8 * sc, cy - 175 * sc, 16 * sc, 520 * sc * 0.5f + 90 * sc, 70, 70, 75, 255);
+        static float fp[4096 * 4];
+        int nf = testscene_footprints(fp, 4096);
+        r_rect(KX(235), KZ(DOCKS_Z), 470 * sc, (DOCKS_Z + 330.0f) * sc, 18, 40, 58, 255);               /* water */
+        r_rect(KX(PARK_X1), KZ(PARK_Z1), (PARK_X1 - PARK_X0) * sc, (PARK_Z1 - PARK_Z0) * sc, 30, 62, 34, 255);   /* park */
+        for (int r = 0; r < NROADS; r++) {
+            const Road *Rd = &ROADS[r];
+            if (Rd->axis == 0) r_rect(KX(Rd->c + 8), KZ(Rd->a1 + 8), 16 * sc, (Rd->a1 - Rd->a0 + 16) * sc, 70, 70, 75, 255);
+            else r_rect(KX(Rd->a1 + 8), KZ(Rd->c + 8), (Rd->a1 - Rd->a0 + 16) * sc, 16 * sc, 70, 70, 75, 255);
+        }
         for (int i = 0; i < nf; i++)
-            r_rect(cx - (fp[i * 4] + fp[i * 4 + 2]) * sc, cy - (fp[i * 4 + 1] + fp[i * 4 + 3]) * sc, fp[i * 4 + 2] * 2 * sc, fp[i * 4 + 3] * 2 * sc, 40, 44, 52, 255);
+            r_rect(KX(fp[i * 4] + fp[i * 4 + 2]), KZ(fp[i * 4 + 1] + fp[i * 4 + 3]), fp[i * 4 + 2] * 2 * sc, fp[i * 4 + 3] * 2 * sc, 40, 44, 52, 255);
+        static const struct { const char *n; float x, z; } DIST[] = {{"OLD GIVEAWAY", -60, 40}, {"FREEBIE HEIGHTS", 130, -130}, {"RAFFLE ROW", -110, -130},
+                                                                    {"BONUS PARK", 112, 222}, {"JACKPOT CASINO", -105, 205}, {"PRIZE DOCKS", 0, -290}};
+        for (int i = 0; i < 6; i++) r_text(KX(DIST[i].x) - strlen(DIST[i].n) * 4.5f, KZ(DIST[i].z), 1.5f, DIST[i].n, 150, 160, 175);
         for (int i = 0; i < SH_COUNT; i++) {
-            float sx = cx - SHOPS[i].door.x * sc, sy = cy - SHOPS[i].door.z * sc;
+            float sx = KX(SHOPS[i].door.x), sy = KZ(SHOPS[i].door.z);
             shop_icon(sx, sy, 22.0f, i);
             int left = SHOPS[i].door.x > 0;   /* +x ligt links op de kaart: naam naar buiten */
             float tw = (float)strlen(SHOPS[i].name) * 1.5f * 6.0f;
             r_text(left ? sx - 16 - tw : sx + 16, sy - 6, 1.5f, SHOPS[i].name, 235, 235, 235);
         }
         for (int i = 0; i < nm; i++)
-            r_rect(cx - marks[i].x * sc - 7, cy - marks[i].z * sc - 7, 14, 14, 255, mcol[i] == 1 ? 210 : 120, 40, 255);
-        r_rect(cx - pl.x * sc - 6, cy - pl.z * sc - 6, 12, 12, 255, 255, 255, 255);
-        r_rect(cx - (pl.x + sinf(yaw) * 6) * sc - 3, cy - (pl.z + cosf(yaw) * 6) * sc - 3, 6, 6, 230, 60, 50, 255);
+            r_rect(KX(marks[i].x) - 7, KZ(marks[i].z) - 7, 14, 14, 255, mcol[i] == 1 ? 210 : (mcol[i] == 3 ? 150 : 120), mcol[i] == 3 ? 90 : 40, 255);
+        r_rect(KX(pl.x) - 6, KZ(pl.z) - 6, 12, 12, 255, 255, 255, 255);
+        r_rect(KX(pl.x + sinf(yaw) * 9) - 3, KZ(pl.z + cosf(yaw) * 9) - 3, 6, 6, 230, 60, 50, 255);
+#undef KX
+#undef KZ
         r_text(20, 20, 3.0f, "KAART - OLD GIVEAWAY", 255, 255, 255);
         r_text(20, 56, 1.8f, "wit = jij   geel = missie   letters = winkels   M = sluiten", 200, 200, 200);
         r_overlay_flush();
@@ -358,10 +371,15 @@ void ui_minimap(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol
 #define MZ(q_) (cy - ((q_) - pl.z) * sc)
 #define CLIPR(x, y, ww, hh, r, g, b) do { float ax = fmaxf(x, x0), ay = fmaxf(y, y0), bx = fminf((x) + (ww), x0 + size), by = fminf((y) + (hh), y0 + size); \
     if (bx > ax && by > ay) r_rect(ax, ay, bx - ax, by - ay, r, g, b, 255); } while (0)
-    CLIPR(MX(-160), MZ(8), 320 * sc, 16 * sc, 75, 75, 80);
-    CLIPR(MX(-8), MZ(340), 16 * sc, 520 * sc, 75, 75, 80);
-    float fp[1024 * 4];
-    int nf = testscene_footprints(fp, 1024);
+    CLIPR(MX(700), MZ(DOCKS_Z), 1400 * sc, 600 * sc, 20, 44, 62);
+    CLIPR(MX(PARK_X1), MZ(PARK_Z1), (PARK_X1 - PARK_X0) * sc, (PARK_Z1 - PARK_Z0) * sc, 34, 68, 38);
+    for (int r = 0; r < NROADS; r++) {
+        const Road *Rd = &ROADS[r];
+        if (Rd->axis == 0) CLIPR(MX(Rd->c + 8), MZ(Rd->a1 + 8), 16 * sc, (Rd->a1 - Rd->a0 + 16) * sc, 75, 75, 80);
+        else CLIPR(MX(Rd->a1 + 8), MZ(Rd->c + 8), (Rd->a1 - Rd->a0 + 16) * sc, 16 * sc, 75, 75, 80);
+    }
+    static float fp[4096 * 4];
+    int nf = testscene_footprints(fp, 4096);
     for (int i = 0; i < nf; i++) CLIPR(MX(fp[i * 4] + fp[i * 4 + 2]), MZ(fp[i * 4 + 1] + fp[i * 4 + 3]), fp[i * 4 + 2] * 2 * sc, fp[i * 4 + 3] * 2 * sc, 48, 52, 62);
     for (int i = 0; i < nm; i++) {
         float mx = clampf(MX(marks[i].x), x0 + 4, x0 + size - 10), mz = clampf(MZ(marks[i].z), y0 + 4, y0 + size - 10);

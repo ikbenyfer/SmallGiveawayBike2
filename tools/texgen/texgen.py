@@ -358,6 +358,15 @@ def grass(out):
     return 2.0
 
 
+def water(out):
+    # havenwater: donker groenblauw, kleine golfjes (normal map), heel glad voor spiegelingen
+    w = fbm(16, 901, 4) * 0.6 + value_noise(N // 6, 902) * 0.4
+    t = fbm(3, 903, 3)
+    albedo = mix_col(col(8, 16, 18), col(14, 26, 28), t)
+    save(out, "water", albedo, w, np.full_like(w, 0.05), np.zeros_like(w), 2.5)
+    return 6.0
+
+
 def dirt(out):
     n = fbm(6, 111, 6)
     d1, _, cid = voronoi(60, 112)
@@ -534,6 +543,7 @@ MATERIALS = [
     ("paint_red", lambda o: metal_painted(o, "paint_red", col(150, 22, 16), 271)),
     ("sign_white", lambda o: frame_paint(o, "sign_white", col(225, 225, 220), 281)),
     ("sign_green", lambda o: frame_paint(o, "sign_green", col(20, 90, 50), 291)),
+    ("water", water),
 ]
 
 

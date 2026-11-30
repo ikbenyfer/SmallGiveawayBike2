@@ -1,5 +1,6 @@
 #include "traffic.h"
 #include "../core/log.h"
+#include "roads.h"
 #include "testscene.h"
 #include "vehicles.h"
 #include <stdlib.h>
@@ -8,10 +9,10 @@
 #define MAX_AI 40
 #define LANE 3.5f
 #define STOP 10.5f          /* stopstreep: zoveel meter voor het midden van de kruising */
-#define ROAD_END 150.0f
 
 typedef struct {
     int veh, police;
+    int road, next_road;    /* straat (ROADS) */
     int axis;               /* 0 = rijdt langs z, 1 = langs x */
     int dir;                /* +1 of -1 */
     float speed, target;
@@ -53,9 +54,14 @@ int traffic_light_state(int axis, float clock) {
     return 2;
 }
 
+static V3 lane_point(const AI *a, float along) {
+    float off = ROADS[a->road].c + lane_off(a->axis, a->dir);
+    return a->axis == 0 ? v3(off, 0, along) : v3(along, 0, off);
+}
+
 static void place_on_lane(AI *a, float along) {
-    float off = lane_off(a->axis, a->dir);
-    V3 p = a->axis == 0 ? v3(off, 0, along) : v3(along, 0, off);
+    a->axis = ROADS[a->road].axis;
+    V3 p = lane_point(a, along);
     float paint[3];
     static const float cols[][3] = {{0.45f, 0.05f, 0.04f}, {0.55f, 0.55f, 0.58f}, {0.08f, 0.08f, 0.09f}, {0.06f, 0.12f, 0.3f},
                                     {0.7f, 0.68f, 0.62f}, {0.2f, 0.3f, 0.22f}, {0.85f, 0.62f, 0.05f}, {0.35f, 0.18f, 0.08f}};
@@ -80,11 +86,13 @@ void traffic_init(int cars) {
     for (int i = 0; i < cars && T.n < MAX_AI; i++) {
         AI *a = &T.ai[T.n++];
         a->veh = -1;
-        a->axis = i % 3 == 0 ? 1 : 0;
-        a->dir = (i / 2) % 2 ? 1 : -1;
-        float along = -130.0f + rng_f(&T.rng) * 260.0f;
-        if (fabsf(along) < 20) along += 30;
-        if (a->axis == 0 && along > 150) along = 140;
+        a->road = i % NROADS;
+        a->dir = (i / NROADS) % 2 ? 1 : -1;
+        const Road *R = &ROADS[a->road];
+        float along = R->a0 + 25.0f + rng_f(&T.rng) * (R->a1 - R->a0 - 50.0f);
+        float k;
+        int q = roads_next_cross(a->road, along - 30.0f * a->dir, a->dir, &k);
+        if (q >= 0 && fabsf(along - k) < 22.0f) along = k - 26.0f * a->dir;   /* niet op een kruising */
         place_on_lane(a, along);
     }
     log_msg("verkeer: %d auto's", T.n);
@@ -112,7 +120,7 @@ void traffic_crime(int add, V3 where) {
         memset(a, 0, sizeof *a);
         a->veh = -1;
         a->police = 1;
-        a->axis = k % 2;
+        a->road = k % 2;
         a->dir = k % 2 ? -1 : 1;
         place_on_lane(a, a->dir > 0 ? -120.0f : 120.0f);
         vehicles_set_siren(a->veh, 1);
@@ -179,7 +187,22 @@ void traffic_update(float dt, float clock, V3 pp, int pveh) {
             continue;
         }
         float along = a->axis == 0 ? pos.z : pos.x;
-        float d_to_x = -along * (float)a->dir;           /* afstand tot het midden van de kruising (positief = ervoor) */
+        const Road *R = &ROADS[a->road];
+        float kx = 0;
+        int cross = roads_next_cross(a->road, along, a->dir, &kx);
+        float d_to_x = cross >= 0 ? (kx - along) * (float)a->dir : 1e9f;   /* afstand tot het midden van de kruising */
+        if (cross >= 0 && d_to_x < STOP + 30.0f && !a->in_turn) {
+            /* kan de gekozen richting hier? (T-kruising, einde van de straat) */
+            const Road *Q = &ROADS[cross];
+            int straight_ok = (a->dir > 0 ? R->a1 - kx : kx - R->a0) > 25.0f;
+            V3 rv = v3(-cosf(yaw_of(a->axis, a->dir)), 0, sinf(yaw_of(a->axis, a->dir)));   /* rechts van de rijrichting */
+            float rq = Q->axis == 0 ? rv.z : rv.x;   /* rechtsaf: richting langs de kruisende straat */
+            int right_ok = (rq > 0 ? Q->a1 - R->c : R->c - Q->a0) > 25.0f;
+            int left_ok = (rq > 0 ? R->c - Q->a0 : Q->a1 - R->c) > 25.0f;
+            if ((a->turning == 0 && !straight_ok) || (a->turning == 1 && !right_ok) || (a->turning == 2 && !left_ok))
+                a->turning = right_ok ? 1 : (left_ok ? 2 : 0);
+            a->next_road = cross;
+        }
         if (a->in_turn) {
             /* bocht over een cirkelboog */
             a->turn_t += a->speed * dt / fmaxf(1.0f, a->turn_r * fabsf(a->turn_da));
@@ -190,6 +213,7 @@ void traffic_update(float dt, float clock, V3 pp, int pveh) {
             vehicles_set_ai(a->veh, np, yaw, a->speed * 0.6f, 0);
             if (a->turn_t >= 1.0f) {
                 a->in_turn = 0;
+                a->road = a->next_road;
                 a->axis = a->next_axis;
                 a->dir = a->next_dir;
                 a->turning = (int)(rng_next(&T.rng) % 4);
@@ -217,7 +241,7 @@ void traffic_update(float dt, float clock, V3 pp, int pveh) {
         along += a->speed * dt * (float)a->dir;
         /* begin van de bocht op het juiste punt */
         float turn_start = a->turning == 1 ? 7.0f : (a->turning == 2 ? -0.5f : -99.0f);
-        if (a->turning && d_to_x <= turn_start + 0.5f && d_to_x > turn_start - 2.0f && light != 2) {
+        if (a->turning && cross >= 0 && d_to_x <= turn_start + 0.5f && d_to_x > turn_start - 2.0f && light != 2) {
             a->in_turn = 1;
             a->turn_t = 0;
             int right = a->turning == 1;
@@ -243,13 +267,14 @@ void traffic_update(float dt, float clock, V3 pp, int pveh) {
             if (v3dot(v3sub(test, pos), f) < 0) a->turn_da = -a->turn_da;
             continue;
         }
-        if (fabsf(along) > ROAD_END || (a->axis == 0 && along > 150.0f)) {
-            /* einde van de weg: opnieuw beginnen aan de andere kant */
-            place_on_lane(a, a->dir > 0 ? -ROAD_END + 5 : ROAD_END - 5);
+        if ((a->dir > 0 && along > R->a1 - 6.0f) || (a->dir < 0 && along < R->a0 + 6.0f)) {
+            /* doodlopend eind: keren (andere rijstrook) */
+            a->dir = -a->dir;
+            place_on_lane(a, along);
             continue;
         }
-        float off = lane_off(a->axis, a->dir);
-        V3 np = a->axis == 0 ? v3(off, pos.y, along) : v3(along, pos.y, off);
+        V3 np = lane_point(a, along);
+        np.y = pos.y;
         vehicles_set_ai(a->veh, np, yaw_of(a->axis, a->dir), a->speed, a->speed < 0.5f && want < 0.5f);
     }
     /* politie: zicht op de speler? */
