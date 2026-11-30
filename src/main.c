@@ -25,6 +25,9 @@
 #include "game/vehicles.h"
 #include "game/traffic.h"
 #include "game/weather.h"
+#include "game/weapons.h"
+#include "game/shops.h"
+#include "game/gamestate.h"
 #include "anim/anim.h"
 #include "game/testscene.h"
 #include "platform/gl.h"
@@ -172,6 +175,9 @@ static const Shot SHOTS[] = {
     {"38_zonsondergang", {-4, 25, -140}, {6, 12, 40}, 1.0f, 0, 0, 0, 0, WX_SUNNY},
     {"39_bewolkt", {2, 1.7f, -125}, {0, 9, 0}, 0.0f, 0, 0, 0, 0, WX_CLOUDY},
     {"40_lucht_sterren", {0, 2.0f, -60}, {0, 40.0f, 40}, 2.0f, 0, 0, 0, 0, WX_SUNNY},
+    {"41_winkel_block_arms", {400.0f, 1.7f, 403.5f}, {400.0f, 1.2f, 396.0f}, 0.0f, 0, 0, 0, 0, WX_SUNNY},
+    {"42_winkel_mart", {600.0f, 1.7f, 403.5f}, {600.0f, 1.2f, 396.0f}, 0.0f, 0, 0, 0, 0, WX_SUNNY},
+    {"43_richten_pistool", {0, 0, 0}, {5.0f, 0, -60.0f}, 0.0f, 0, 0, 4, 0, WX_SUNNY},
 };
 
 /* ------------------------------------------------------------------ overlay */
@@ -280,6 +286,8 @@ int main(int argc, char **argv) {
     cam_look_at(&cam, v3(2, 1.8f, -140), v3(0, 6, 0));
     float tod = O.tod, tod_target = O.tod;
     int loaded = 0, overlay = 0, running = 1, free_cam = 0, first_person = 0, in_veh = -1, key_lights = 0, key_siren = 0;
+    int key_use = 0, key_reload = 0;
+    const char *hint = NULL;
     double load_s = 0, last = util_time();
     float fps_acc_t = 0, fps = 0, ms = 0, ms_max = 0, ms_max_acc = 0;
     int fps_acc_n = 0;
@@ -303,6 +311,8 @@ int main(int argc, char **argv) {
             else if (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)) {
                 SDL_GL_GetDrawableSize(win, &dw, &dh);
                 r_resize(dw, dh);
+            } else if (e.type == SDL_MOUSEWHEEL) {
+                weapons_next(e.wheel.y > 0 ? 1 : -1);
             } else if (e.type == SDL_MOUSEBUTTONDOWN && !mouse_look && !(O.shot || O.bench_sec)) {
                 mouse_look = 1;
                 SDL_SetRelativeMouseMode(SDL_TRUE);
@@ -314,6 +324,12 @@ int main(int argc, char **argv) {
                 case SDL_SCANCODE_F3: overlay = !overlay; break;
                 case SDL_SCANCODE_TAB: free_cam = !free_cam; break;
                 case SDL_SCANCODE_L: key_lights = 1; break;
+                case SDL_SCANCODE_E: key_use = 1; break;
+                case SDL_SCANCODE_R: key_reload = 1; break;
+                case SDL_SCANCODE_X: weapons_next(1); break;
+                case SDL_SCANCODE_0: case SDL_SCANCODE_KP_0: shops_menu_key(0); break;
+                case SDL_SCANCODE_4: shops_menu_key(4); break;
+                case SDL_SCANCODE_5: shops_menu_key(5); break;
                 case SDL_SCANCODE_H: key_siren = 1; break;
                 case SDL_SCANCODE_F:
                     if (in_veh >= 0) {   /* uitstappen: naast het voertuig */
@@ -328,9 +344,9 @@ int main(int argc, char **argv) {
                     break;
                 case SDL_SCANCODE_V: first_person = !first_person; break;
                 case SDL_SCANCODE_G: people_set_player_style(people_player_style() + 1); log_msg("loopstijl: %s", anim_style_name(people_player_style())); break;
-                case SDL_SCANCODE_1: weather_set_hour(13.0f); break;
-                case SDL_SCANCODE_2: weather_set_hour(19.6f); break;
-                case SDL_SCANCODE_3: weather_set_hour(23.5f); break;
+                case SDL_SCANCODE_1: if (shops_menu_open()) shops_menu_key(1); else weather_set_hour(13.0f); break;
+                case SDL_SCANCODE_2: if (shops_menu_open()) shops_menu_key(2); else weather_set_hour(19.6f); break;
+                case SDL_SCANCODE_3: if (shops_menu_open()) shops_menu_key(3); else weather_set_hour(23.5f); break;
                 case SDL_SCANCODE_T: { static int run = 0; run = !run; weather_run_clock(run); break; }
                 case SDL_SCANCODE_Y: weather_set(weather_type() + 1, 0); log_msg("weer: %s", weather_name(weather_type())); break;
                 case SDL_SCANCODE_F5: {
@@ -403,6 +419,10 @@ int main(int argc, char **argv) {
                                        cols[(k + 3) % 8][0] < 0 ? cols[4] : cols[(k + 3) % 8]);
                     }
                     traffic_init(O.shot ? 18 : 22);
+                    gs_new();
+                    weapons_init();
+                    shops_init();
+                    if (O.shot) weapons_give(WP_PISTOL, 30);
                     /* speler begint naast de Giveaway Bike II */
                     people_place_player(v3(-62.5f, 0.03f, 1.6f), -1.6f, WS_NORMAL, 1);
                 }
@@ -437,6 +457,15 @@ int main(int argc, char **argv) {
             if (s->person == 1) {   /* speler stilstaand, naar de camera gedraaid */
                 float yaw = atan2f(s->pos.x - s->at.x, s->pos.z - s->at.z);
                 people_place_player(v3(s->at.x, 0.03f, s->at.z), yaw, WS_NORMAL, 1);
+            } else if (s->person == 4) {   /* richten met het pistool (over de schouder) */
+                people_place_player(v3(s->at.x, 0.03f, s->at.z), 0.0f, WS_NORMAL, 1);
+                PlayerInput pin;
+                memset(&pin, 0, sizeof pin);
+                pin.aim = 1;
+                people_update(0.2f, &pin);
+                V3 cp, ca;
+                people_camera(0, &cp, &ca);
+                cam_look_at(&cam, cp, ca);
             } else if (s->person == 2) {   /* lopend, gezien door de spelercamera */
                 people_place_player(v3(s->at.x, 0.15f, s->at.z), 0.3f, WS_NORMAL, 0);
                 V3 cp, ca;
@@ -488,13 +517,21 @@ int main(int argc, char **argv) {
             in.jump = k[SDL_SCANCODE_SPACE];
             in.look_dx = mdx;
             in.look_dy = mdy;
+            Uint32 mb = SDL_GetMouseState(NULL, NULL);
+            in.aim = (mb & SDL_BUTTON(SDL_BUTTON_RIGHT)) && weapons_current() >= 0;
+            in.aim_two = weapons_current() >= 0 && WEAPONS[weapons_current()].two_handed;
+            if (shops_menu_open()) { in.move_x = in.move_z = 0; in.aim = 0; }
             people_update(dt, &in);
+            V3 cpos, cat;
+            people_camera(first_person, &cpos, &cat);
+            weapons_update(dt, in.aim, (mb & SDL_BUTTON(SDL_BUTTON_LEFT)) != 0, key_reload, cpos, v3norm(v3sub(cat, cpos)), people_player_pos());
             V3 cp, ca;
             people_camera(first_person, &cp, &ca);
             cam_look_at(&cam, cp, ca);
         }
         if (O.shot || O.bench_sec > 0 || free_cam || in_veh >= 0) people_update(dt, NULL);
-        key_lights = key_siren = 0;
+        hint = shops_update(dt, in_veh >= 0 ? vehicles_pos(in_veh) : people_player_pos(), key_use, in_veh >= 0, in_veh);
+        key_lights = key_siren = key_use = key_reload = 0;
         {
             static float clock = 0;
             clock += dt;
@@ -538,12 +575,14 @@ int main(int argc, char **argv) {
         static RPointLight all_l[1024];
         memcpy(all_l, lights, sizeof(RPointLight) * (size_t)nl);
         vehicles_lights(all_l, &nl, 1024, lit.night);
+        weapons_lights(all_l, &nl, 1024);
         r_set_lights(all_l, nl);
         RCamera rc;
         SDL_GL_GetDrawableSize(win, &dw, &dh);
         cam_to_render(&cam, dw, dh, &rc);
         testscene_update(&rc, r_settings()->shadow_dist);
         people_prepare(&rc);
+        weapons_prepare();
         vehicles_prepare(&rc, lit.night);
         {
             static RParticle allp[2048];
@@ -551,7 +590,8 @@ int main(int argc, char **argv) {
             int nv = vehicles_particles(&vp);
             if (nv > 512) nv = 512;
             memcpy(allp, vp, sizeof(RParticle) * (size_t)nv);
-            int nr = weather_rain_particles(allp + nv, 1400, rc.pos);
+            nv += weapons_particles(allp + nv, 128);
+            int nr = shops_inside() >= 0 ? 0 : weather_rain_particles(allp + nv, 1400, rc.pos);
             r_set_particles(allp, nv + nr);
         }
         r_render(&rc, &lit, dt);
@@ -579,6 +619,37 @@ int main(int argc, char **argv) {
                 r_text_panel((float)dw - 190, 14, 176, 54);
                 r_text((float)dw - 180, 20, 4.0f, hud, 255, 220, 60);
                 if (pr > 0.01f) { snprintf(hud, sizeof hud, "uit zicht %3.0f%%", pr * 100); r_text((float)dw - 180, 52, 1.6f, hud, 200, 200, 200); }
+            }
+            snprintf(hud, sizeof hud, "$%d", GS.cash);
+            r_text((float)dw - 190, st > 0 ? 80.0f : 20.0f, 3.0f, hud, 120, 230, 120);
+            r_rect((float)dw - 190, st > 0 ? 112.0f : 52.0f, 150, 10, 0, 0, 0, 170);
+            r_rect((float)dw - 188, st > 0 ? 114.0f : 54.0f, 146.0f * GS.health / 100.0f, 6, 220, 50, 40, 230);
+            if (weapons_current() >= 0 && in_veh < 0) {
+                int mg, rs;
+                weapons_ammo(&mg, &rs);
+                snprintf(hud, sizeof hud, "%s  %d / %d", WEAPONS[weapons_current()].name, mg, rs);
+                r_text((float)dw - 300, (float)dh - 50, 2.2f, hud, 240, 240, 240);
+                Uint32 mbs = SDL_GetMouseState(NULL, NULL);
+                if (mbs & SDL_BUTTON(SDL_BUTTON_RIGHT)) r_text((float)dw * 0.5f - 6, (float)dh * 0.5f - 8, 2.5f, "+", 255, 255, 255);
+            }
+            if (hint) r_text((float)dw * 0.5f - 150, (float)dh - 110, 2.2f, hint, 255, 230, 150);
+            if (shops_message()) r_text((float)dw * 0.5f - 200, (float)dh * 0.28f, 2.4f, shops_message(), 255, 255, 255);
+            const char *menu = shops_menu_text();
+            if (menu) {
+                r_text_panel((float)dw * 0.5f - 300, (float)dh * 0.32f, 600, 260);
+                float yy = (float)dh * 0.32f + 14;
+                char linebuf[160];
+                const char *q = menu;
+                while (*q) {
+                    const char *e2 = strchr(q, '\n');
+                    size_t ln = e2 ? (size_t)(e2 - q) : strlen(q);
+                    if (ln > sizeof linebuf - 1) ln = sizeof linebuf - 1;
+                    memcpy(linebuf, q, ln);
+                    linebuf[ln] = 0;
+                    r_text((float)dw * 0.5f - 285, yy, 2.0f, linebuf, 240, 240, 240);
+                    yy += 22;
+                    q = e2 ? e2 + 1 : q + ln;
+                }
             }
             if (in_veh >= 0) {
                 snprintf(hud, sizeof hud, "%3.0f km/h", fabsf(vehicles_speed(in_veh)) * 3.6f);

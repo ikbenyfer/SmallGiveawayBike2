@@ -49,6 +49,8 @@ jobs:
           test -s data/models/vehicles.txt
           blender/blender -b --factory-startup -P tools/blender/props.py -- data/models 2>&1 | grep -v '^INFO\|| INFO' | tail -40
           test -s data/models/props.txt
+          blender/blender -b --factory-startup -P tools/blender/weapons.py -- data/models 2>&1 | grep -v '^INFO\|| INFO' | tail -10
+          test -s data/models/weapons.txt
 
       - uses: actions/upload-artifact@v4
         with:
@@ -160,7 +162,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" glxinfo -B | grep -i "version\|renderer" || true
           xvfb-run -a -s "-screen 0 1280x720x24" build/sgb2 --appdata "$PWD/out" --size 1280x720 --quality high --shot all
           ls -la out/shots
-          test "$(ls out/shots/*.png | wc -l)" -ge 40
+          test "$(ls out/shots/*.png | wc -l)" -ge 43
           if grep -i "fout\|ontbreekt\|onvolledig" out/log.txt; then exit 1; fi
 
       - name: Korte bench (alleen controle; llvmpipe is software, geen echte fps)

@@ -618,3 +618,22 @@ void vehicles_set_ai(int id, V3 pos, float yaw, float speed, int braking) {
 
 void vehicles_set_siren(int id, int on) { if (id >= 0 && id < VS.n) VS.v[id].siren = on; }
 V3 vehicles_velocity(int id) { return VS.v[id].vel; }
+
+void vehicles_repair(int id, const float paint[3]) {
+    if (id < 0 || id >= VS.n) return;
+    Veh *v = &VS.v[id];
+    const AssetModel *m = M(v);
+    v->damage = 0;
+    v->engine = 1.0f;
+    v->dirt = 0.05f;
+    if (paint) memcpy(v->paint, paint, sizeof v->paint);
+    for (int p = 0; p < NP; p++) { v->state[p] = 0; v->hp[p] = 1.0f; v->hang[p] = 0; }
+    if (v->priv >= 0) {
+        Priv *pr = &VS.priv[v->priv];
+        for (int p = 0; p < m->nparts; p++) {
+            if (pr->mesh[p] < 0 || !m->part_cpu[p]) continue;
+            memcpy(pr->cpu[p].v, m->part_cpu[p]->v, sizeof(Vtx) * (size_t)m->part_cpu[p]->nv);
+            r_mesh_update(pr->mesh[p], &pr->cpu[p]);
+        }
+    }
+}

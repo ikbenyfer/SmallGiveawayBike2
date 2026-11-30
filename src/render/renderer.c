@@ -1382,6 +1382,11 @@ static void ov_quad(float x0, float y0, float x1, float y1, const unsigned char 
     }
 }
 
+void r_rect(float x, float y, float w, float h, unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+    unsigned char c[4] = {r, g, b, a};
+    ov_quad(x, y, x + w, y + h, c);
+}
+
 void r_text_panel(float x, float y, float w, float h) {
     unsigned char c[4] = {0, 0, 0, 170};
     ov_quad(x, y, x + w, y + h, c);

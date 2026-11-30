@@ -260,7 +260,7 @@ void main() {
             metal = 0.0;
             ao = 0.85;
         }
-    } else if ((pat == 8 || pat == 9) && vLayer > 969.5 && vLayer < 991.0) {
+    } else if ((pat == 8 || pat == 9) && vLayer > 969.5 && vLayer < 996.0) {
     // ------------------------------------------------ voertuigen (patroon 8)
     // instantie: albedo = lakkleur (r < 0: politie zwart/wit), rough = vuil, metal = schade,
     // emissive = lichtbits (1 koplampen, 2 remmen, 4 knipper links, 8 knipper rechts, 16 zwaailicht)
@@ -311,6 +311,11 @@ void main() {
         else if (vm == 18) { albedo = vec3(0.8, 0.78, 0.7); rough = 0.1; emis = vec3(1.0, 0.78, 0.5) * 9.0 * uNight; }
         else if (vm == 19) { float ph = fract(uTime / 24.0 + (vEmis.a > 0.5 ? 0.5 : 0.0)); albedo = vec3(0.25, 0.12, 0.0); rough = 0.1; emis = (ph >= 0.40 && ph < 0.47) ? vec3(10.0, 5.0, 0.3) : vec3(0.04, 0.02, 0.0); }
         else if (vm == 20) { float ph = fract(uTime / 24.0 + (vEmis.a > 0.5 ? 0.5 : 0.0)); albedo = vec3(0.0, 0.15, 0.06); rough = 0.1; emis = ph < 0.40 ? vec3(0.3, 9.0, 4.0) : vec3(0.0, 0.04, 0.02); }
+        else if (vm == 21) { albedo = vec3(0.32); metal = 1.0; rough = 0.32; }
+        else if (vm == 22) { albedo = vec3(0.05); metal = 0.6; rough = 0.4; }
+        else if (vm == 23) { albedo = vec3(0.045); rough = 0.75; }
+        else if (vm == 24) { albedo = vec3(0.32, 0.17, 0.08) * (0.8 + 0.4 * fbm(vec2(vWorld.x + vWorld.z, vWorld.y) * 40.0)); rough = 0.55; }
+        else if (vm == 25) { albedo = vec3(0.02, 0.04, 0.06); rough = 0.03; }
         else { albedo = vec3(0.25); metal = 0.8; rough = 0.45; }
     } else if (window) {
         float lit;

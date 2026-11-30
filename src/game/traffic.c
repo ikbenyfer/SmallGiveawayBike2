@@ -105,7 +105,8 @@ void traffic_crime(int add, V3 where) {
     if (T.stars > before) log_msg("politie: %d ster(ren)", T.stars);
     /* politieauto's erbij (max 1 per ster) */
     int have = 0;
-    for (int i = 0; i < T.n; i++) have += T.ai[i].police;
+    for (int i = 0; i < T.n; i++) have += T.ai[i].police != 0;
+    for (int i = 0; i < T.n; i++) if (T.ai[i].police == 2) { T.ai[i].police = 1; vehicles_set_siren(T.ai[i].veh, 1); }
     for (int k = have; k < T.stars && T.n < MAX_AI; k++) {
         AI *a = &T.ai[T.n++];
         memset(a, 0, sizeof *a);
@@ -154,7 +155,10 @@ void traffic_update(float dt, float clock, V3 pp, int pveh) {
         AI *a = &T.ai[i];
         if (a->veh < 0 || a->veh == pveh) continue;
         V3 pos = vehicles_pos(a->veh);
-        if (a->police) {
+        if (a->police && T.stars == 0) {   /* geen sterren meer: gewoon meerijden met het verkeer */
+            a->police = 2;
+        }
+        if (a->police == 1) {
             /* achtervolging: rij naar de speler (eenvoudig zoeken, langzamer om bochten) */
             V3 to = v3sub(pp, pos);
             to.y = 0;
@@ -274,4 +278,10 @@ void traffic_update(float dt, float clock, V3 pp, int pveh) {
                 for (int i = 0; i < T.n; i++) if (T.ai[i].police && T.ai[i].veh >= 0) vehicles_set_siren(T.ai[i].veh, 0);
         }
     }
+}
+
+void traffic_clear_stars(void) {
+    T.stars = 0;
+    T.since_seen = 0;
+    for (int i = 0; i < T.n; i++) if (T.ai[i].police && T.ai[i].veh >= 0) vehicles_set_siren(T.ai[i].veh, 0);
 }

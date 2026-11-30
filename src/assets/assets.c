@@ -149,7 +149,8 @@ static void add_tangents(MeshData *md, int v0) {
 static int vehicle_mat(const char *n) {
     static const char *VM[] = {"carpaint", "glass_car", "chrome", "rubber", "plastic_black", "interior", "light_head",
                                "light_tail", "light_ind", "light_red", "light_blue", "light_taxi", "plate", "rim_dark",
-                               "disc", "caliper", "giveaway_box", "metal_engine", "lamp_glass", "light_amber", "light_green"};
+                               "disc", "caliper", "giveaway_box", "metal_engine", "lamp_glass", "light_amber", "light_green",
+                               "gun_metal", "gun_dark", "gun_grip", "gun_wood", "gun_glass"};
     for (int q = 0; q < (int)(sizeof VM / sizeof VM[0]); q++)
         if (strcmp(n, VM[q]) == 0) return q;
     return -1;
@@ -328,6 +329,18 @@ void assets_start(int quality) {
             ModelJob *mj = &A.mj[A.nmodel];
             if (sscanf(line, "%47s", mj->name) == 1) A.nmodel++;
             line = strtok(NULL, "\n");
+        }
+        free(txt);
+    }
+    txt = util_read_file(util_path("data/models/weapons.txt", p, sizeof p), NULL);
+    if (txt) {
+        char *line = strtok(txt, "
+");
+        while (line && A.nmodel < ASSET_MAX_MODELS) {
+            ModelJob *mj = &A.mj[A.nmodel];
+            if (sscanf(line, "%47s", mj->name) == 1) A.nmodel++;
+            line = strtok(NULL, "
+");
         }
         free(txt);
     }

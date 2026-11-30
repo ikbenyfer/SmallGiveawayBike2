@@ -17,5 +17,6 @@ void traffic_crime(int stars_add, V3 where);       /* misdaad gezien: sterren er
 int  traffic_stars(void);
 float traffic_escape_progress(void);               /* 0..1: hoe ver je bent met ontsnappen */
 int  traffic_is_ai(int vehicle);
+void traffic_clear_stars(void);
 
 #endif

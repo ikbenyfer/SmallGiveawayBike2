@@ -129,6 +129,18 @@ void anim_pose(const AssetSkel *sk, const AnimRig *rig, const AnimState *st, flo
                     ADD(B_FING0 + side * 15 + f * 3 + k, rot3(0, 0, in * curl));
                 }
         }
+        if (st->aim > 0.01f && !st->ride) {
+            /* richten: rechterarm (en bij twee handen ook links) naar voren, romp volgt de hoek */
+            float a = st->aim;
+            int ua = B_UARM_R, fa = B_FARM_R;
+            if (BI(ua) >= 0) add[BI(ua)] = q_mul(rot3(-(1.45f + st->aim_pitch) * a, 0.15f * a, 0.0f), rot3(0, 0, (1.0f - a) * 0.52f));
+            if (BI(fa) >= 0) add[BI(fa)] = rot3(-0.1f * a, 0, 0);
+            if (st->aim_two) {
+                if (BI(B_UARM_L) >= 0) add[BI(B_UARM_L)] = q_mul(rot3(-(1.25f + st->aim_pitch) * a, -0.45f * a, 0.0f), rot3(0, 0, -(1.0f - a) * 0.52f));
+                if (BI(B_FARM_L) >= 0) add[BI(B_FARM_L)] = rot3(-0.7f * a, 0, 0);
+            }
+            ADD(B_SPINE3, rot3(-st->aim_pitch * 0.3f * a, 0, 0));
+        }
         if (st->ride) {
             /* zitten: alles overschrijven met een zit-/rijhouding */
             for (int i = 0; i < ASSET_MAX_BONES; i++) add[i] = q_ident();
@@ -185,3 +197,5 @@ void anim_pose(const AssetSkel *sk, const AnimRig *rig, const AnimState *st, flo
             for (int k = 0; k < 4; k++) o[r * 4 + k] = m.m[k * 4 + r];
     }
 }
+
+int anim_hand_r(const AnimRig *rig) { return rig->b[B_HAND_R]; }

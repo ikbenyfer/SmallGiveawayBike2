@@ -128,6 +128,7 @@ void r_draw_splash(const unsigned char *rgba, int w, int h, float progress);
 /* Tekst-overlay (F3). Coördinaten in pixels vanaf linksboven. */
 void r_text(float x, float y, float scale, const char *text, unsigned char r, unsigned char g, unsigned char b);
 void r_text_panel(float x, float y, float w, float h);
+void r_rect(float x, float y, float w, float h, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 void r_overlay_flush(void);
 
 const RStats *r_stats(void);

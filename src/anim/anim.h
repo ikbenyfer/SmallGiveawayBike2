@@ -19,6 +19,9 @@ typedef struct {
     float blend_run;    /* intern: vloeiende overgang lopen <-> rennen */
     int ride;           /* 0 lopen, 1 fiets (trappen), 2 auto (zitten, handen aan het stuur), 3 motor */
     float pedal;        /* trapcyclus */
+    float aim;          /* 0..1 richten (wapen) */
+    int aim_two;        /* twee handen */
+    float aim_pitch;    /* omhoog/omlaag richten */
 } AnimState;
 
 typedef struct {
@@ -32,6 +35,7 @@ const char *anim_style_name(int s);
 void anim_rig(const AssetSkel *sk, AnimRig *rig);
 void anim_step(AnimState *st, float dt);
 /* Berekent de bot-matrices (R_MAX_BONES x 12 floats: rijen van 3x4, modelruimte x inverse bind). */
+int anim_hand_r(const AnimRig *rig);   /* bot-index van de rechterhand (-1 = onbekend) */
 void anim_pose(const AssetSkel *sk, const AnimRig *rig, const AnimState *st, float *rows);
 
 #endif

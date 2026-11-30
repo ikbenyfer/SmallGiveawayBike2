@@ -2,6 +2,7 @@
  * straten en stoepen, een kruising, een tunnel (eye adaptation), een plein met materiaalbollen en ~160 lampen.
  * De echte wijk (Old Giveaway) komt in mijlpaal 5. */
 #include "testscene.h"
+#include "shops.h"
 #include "../assets/assets.h"
 #include "../core/jobs.h"
 #include "../core/log.h"
@@ -337,6 +338,91 @@ static void build_job(void *unused) {
     place("prop_traffic_light", 8.8f, 0.15f, 8.8f, SGB_PI, 0.2f);
     place("prop_traffic_light", -8.8f, 0.15f, -8.8f, 0.0f, 0.2f);
 
+    /* winkels: bord boven de deur, gloeiende deurmarkering, interieur ver buiten de stad */
+    int m_wood = assets_material("wood"), m_plaster = assets_material("plaster"), m_metal = assets_material("metal_black");
+    for (int i = 0; i < SH_COUNT; i++) {
+        const ShopDef *d = &SHOPS[i];
+        float side = sinf(d->door_yaw) < 0 ? 1.0f : -1.0f;   /* +1: winkel aan de +x-kant */
+        if (i == SH_SPRAY) {
+            /* drive-in garage aan de dwarsstraat */
+            tbox(80.0f, 0, -14.5f, 9.0f, 5.0f, 0.4f, S.m_concrete, 4);
+            tbox(75.6f, 0, -11.0f, 0.4f, 5.0f, 7.0f, S.m_concrete, 4);
+            tbox(84.4f, 0, -11.0f, 0.4f, 5.0f, 7.0f, S.m_concrete, 4);
+            tbox(80.0f, 5.0f, -11.0f, 9.2f, 0.4f, 7.4f, S.m_concrete, 4);
+            RInstance *sg = box(80.0f, 5.4f, -7.4f, 6.0f, 1.0f, 0.2f, 0.1f, 0.1f, 0.1f, 0.4f, 0);
+            if (sg) { sg->emis_color[0] = d->r; sg->emis_color[1] = d->g; sg->emis_color[2] = d->b; sg->emissive = 2.5f; }
+            RInstance *mk = box(80.0f, 0.03f, -4.0f, 4.0f, 0.02f, 4.0f, 0.2f, 0.2f, 0.2f, 0.5f, 0);
+            if (mk) { mk->emis_color[0] = d->r; mk->emis_color[1] = d->g; mk->emis_color[2] = d->b; mk->emissive = 0.6f; }
+            lamp(80.0f, 4.2f, -11.0f, 9.0f, 1.0f, 0.85f, 0.95f, 40.0f, 2);
+            continue;
+        }
+        float fx = d->door.x + side * 0.6f;
+        RInstance *sg = box(fx, 3.0f, d->door.z, 0.25f, 0.7f, 3.2f, 0.1f, 0.1f, 0.1f, 0.4f, 0);
+        if (sg) { sg->emis_color[0] = d->r; sg->emis_color[1] = d->g; sg->emis_color[2] = d->b; sg->emissive = 3.0f; }
+        RInstance *mk = box(d->door.x, 0.155f, d->door.z, 1.0f, 0.01f, 1.0f, 0.2f, 0.2f, 0.2f, 0.5f, 0);
+        if (mk) { mk->emis_color[0] = 1.0f; mk->emis_color[1] = 0.85f; mk->emis_color[2] = 0.3f; mk->emissive = 0.8f; }
+        lamp(fx - side * 1.2f, 3.2f, d->door.z, 6.0f, d->r, d->g, d->b, 25.0f, 2);
+        /* interieur: 12 x 10 x 3,5 m */
+        V3 c = d->room;
+        tbox(c.x, -0.1f, c.z, 12.0f, 0.1f, 10.0f, i == SH_MART || i == SH_BURGER ? S.m_sidewalk : m_wood, 3);
+        tbox(c.x, 3.5f, c.z, 12.0f, 0.15f, 10.0f, m_plaster, 4);
+        tbox(c.x - 6.0f, 0, c.z, 0.2f, 3.5f, 10.0f, m_plaster, 4);
+        tbox(c.x + 6.0f, 0, c.z, 0.2f, 3.5f, 10.0f, m_plaster, 4);
+        tbox(c.x, 0, c.z - 5.0f, 12.0f, 3.5f, 0.2f, m_plaster, 4);
+        tbox(c.x - 3.5f, 0, c.z + 5.0f, 5.0f, 3.5f, 0.2f, m_plaster, 4);
+        tbox(c.x + 3.5f, 0, c.z + 5.0f, 5.0f, 3.5f, 0.2f, m_plaster, 4);
+        tbox(c.x, 2.6f, c.z + 5.0f, 2.0f, 0.9f, 0.2f, m_plaster, 4);
+        /* accentstrook in de huiskleur en de toonbank */
+        box(c.x, 2.9f, c.z - 4.85f, 11.6f, 0.4f, 0.05f, d->r, d->g, d->b, 0.4f, 0);
+        tbox(c.x, 0, c.z - 1.9f, 6.0f, 1.05f, 0.8f, m_wood, 0);
+        box(c.x, 1.05f, c.z - 1.9f, 6.1f, 0.05f, 0.9f, 0.15f, 0.15f, 0.15f, 0.2f, 0);
+        RInstance *mb = box(c.x, 2.2f, c.z - 4.85f, 3.0f, 0.7f, 0.05f, 0.1f, 0.1f, 0.1f, 0.3f, 0);   /* menubord / logo */
+        if (mb) { mb->emis_color[0] = d->r; mb->emis_color[1] = d->g; mb->emis_color[2] = d->b; mb->emissive = 2.0f; }
+        /* schappen langs de zijmuren met "producten" in kleur */
+        unsigned r2 = 777u + (unsigned)i * 31u;
+        for (int sd = -1; sd <= 1; sd += 2)
+            for (int k = 0; k < 4; k++) {
+                float sz = c.z - 3.0f + k * 1.9f;
+                tbox(c.x + sd * 5.5f, 0, sz, 0.7f, 2.2f, 1.6f, m_metal, 0);
+                for (int lv = 0; lv < 4; lv++)
+                    for (int q = 0; q < 4; q++) {
+                        float pr = rng_f(&r2);
+                        float col[3] = {0.3f + 0.6f * pr, 0.2f + 0.6f * rng_f(&r2), 0.2f + 0.6f * rng_f(&r2)};
+                        if (i == SH_ARMS) { col[0] = col[1] = col[2] = 0.05f; }
+                        if (i == SH_BLING) { col[0] = 0.9f; col[1] = 0.75f; col[2] = 0.3f; }
+                        RInstance *it = box(c.x + sd * 5.25f, 0.25f + lv * 0.5f, sz - 0.6f + q * 0.4f, 0.25f, 0.28f, 0.3f, col[0], col[1], col[2], 0.5f, 0);
+                        if (it && i == SH_BLING) it->metal = 1.0f;
+                    }
+            }
+        if (i == SH_MART)   /* gangpad met schappen en koelingen */
+            for (int k = -1; k <= 1; k += 2) {
+                tbox(c.x + k * 1.8f, 0, c.z + 1.8f, 0.8f, 1.6f, 3.6f, m_metal, 0);
+                RInstance *fr = box(c.x + k * 1.8f, 1.6f, c.z + 1.8f, 0.85f, 0.05f, 3.6f, 0.8f, 0.9f, 1.0f, 0.1f, 0);
+                if (fr) { fr->emis_color[0] = 0.6f; fr->emis_color[1] = 0.8f; fr->emis_color[2] = 1.0f; fr->emissive = 1.2f; }
+            }
+        if (i == SH_BURGER)
+            for (int k = 0; k < 3; k++) {
+                tbox(c.x - 3.0f + k * 3.0f, 0, c.z + 2.2f, 1.0f, 0.75f, 1.0f, m_wood, 0);
+                tbox(c.x - 3.0f + k * 3.0f + 0.8f, 0, c.z + 2.2f, 0.4f, 0.45f, 0.4f, m_metal, 0);
+                tbox(c.x - 3.0f + k * 3.0f - 0.8f, 0, c.z + 2.2f, 0.4f, 0.45f, 0.4f, m_metal, 0);
+            }
+        if (i == SH_GYM)
+            for (int k = 0; k < 3; k++) {
+                tbox(c.x - 2.5f + k * 2.5f, 0, c.z + 2.0f, 0.6f, 0.45f, 1.8f, m_metal, 0);
+                M4 bar = m4_mul(m4_translate(v3(c.x - 2.5f + k * 2.5f - 0.9f, 1.1f, c.z + 2.0f)), m4_mul(m4_rot_y(0), m4_scale(v3(1.8f, 0.03f, 0.03f))));
+                add(MESH_BOX, bar, 0.6f, 0.6f, 0.6f, 0.3f, 1.0f, 0);
+            }
+        if (i == SH_DRIP)
+            for (int k = 0; k < 6; k++) {
+                float col[3] = {rng_f(&r2), rng_f(&r2), rng_f(&r2)};
+                box(c.x - 2.5f + k, 0.4f, c.z + 2.0f, 0.5f, 1.2f, 0.08f, col[0], col[1], col[2], 0.9f, 0);
+            }
+        lamp(c.x - 2.5f, 3.2f, c.z, 9.0f, 1.0f, 0.92f, 0.82f, 55.0f, 2);
+        lamp(c.x + 2.5f, 3.2f, c.z, 9.0f, 1.0f, 0.92f, 0.82f, 55.0f, 2);
+        RInstance *dm = box(c.x, 0.005f, c.z + 4.3f, 1.0f, 0.01f, 1.0f, 0.2f, 0.2f, 0.2f, 0.5f, 0);
+        if (dm) { dm->emis_color[0] = 0.3f; dm->emis_color[1] = 1.0f; dm->emis_color[2] = 0.4f; dm->emissive = 0.8f; }
+    }
+
     log_msg("testscène: %d gebouwen (%d soorten), %d losse objecten, %d lampen", S.nplace, S.nkinds,
             S.ninst[0] + S.ninst[1] + S.ninst[2] + S.ninst[3], S.nlamps);
 }
@@ -445,6 +531,17 @@ int testscene_blocked(float x, float z, float r) {
     for (int i = 0; i < S.nplace; i++) {
         const Place *p = &S.place[i];
         if (fabsf(x - p->c.x) < p->hx + r && fabsf(z - p->c.z) < p->hz + r) return 1;
+    }
+    /* winkelinterieurs: muren en toonbank */
+    for (int i = 0; i < SH_COUNT; i++) {
+        if (i == SH_SPRAY) continue;
+        V3 c = SHOPS[i].room;
+        float dx = fabsf(x - c.x), dz = z - c.z;
+        if (dx < 7.0f && fabsf(dz) < 6.0f) {
+            if (dx > 5.6f - r || dz < -4.7f + r || (dz > 4.7f - r && dx > 0.9f)) return 1;
+            if (dx < 3.0f + r && fabsf(dz + 1.9f) < 0.4f + r) return 1;
+            if (dx > 4.9f - r && fabsf(dz) < 4.0f) return 1;   /* schappen */
+        }
     }
     /* tunnelwanden */
     if (z > 160 && z < 240 && fabsf(fabsf(x) - 9.2f) < 0.6f + r) return 1;

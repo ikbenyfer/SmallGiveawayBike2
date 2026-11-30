@@ -33,6 +33,7 @@ void vehicles_teleport(int id, V3 pos, float yaw);
 void vehicles_set_ai(int id, V3 pos, float yaw, float speed, int braking);
 void vehicles_set_siren(int id, int on);
 V3   vehicles_velocity(int id);
-int  vehicles_particles(const RParticle **p);   /* rook, vuur, stof */
+int  vehicles_particles(const RParticle **p);
+void vehicles_repair(int id, const float paint[3]);   /* BLOCK SPRAY */   /* rook, vuur, stof */
 
 #endif
