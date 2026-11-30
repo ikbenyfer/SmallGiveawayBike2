@@ -271,7 +271,7 @@ void people_prepare(const RCamera *cam) {
         in.seed = (float)row;
         if (i == 0) P.player_row = row;
         if (i == 0 && P.hidden) { row++; continue; }
-        int lod = dist < 12.0f ? 0 : (dist < 45.0f ? 1 : 2);
+        int lod = dist < 9.0f ? 0 : (dist < 30.0f ? 1 : 2);
         int m = q->model;
         RInstance *base = P.lists + (size_t)m * (3 + ASSET_HAIRS) * BATCH_CAP;
         if (cnt[m][lod] < BATCH_CAP) base[lod * BATCH_CAP + cnt[m][lod]++] = in;

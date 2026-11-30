@@ -60,6 +60,7 @@ static float ground_y(float x, float z) {
 static int is_glass(const AssetModel *m, int p) { return strcmp(m->part_name[p], "GLASS") == 0; }
 static int is_wheel(const AssetModel *m, int p) { return strcmp(m->part_name[p], "WHEEL") == 0; }
 static int is_lod(const AssetModel *m, int p) { return strcmp(m->part_name[p], "SHELL_LOD1") == 0; }
+static int lod_index(const AssetModel *m) { for (int p = 0; p < m->nparts; p++) if (is_lod(m, p)) return p; return -1; }
 static int deformable(const AssetModel *m, int p) {
     const char *n = m->part_name[p];
     return !strncmp(n, "SHELL", 5) ? !is_lod(m, p) : (!strncmp(n, "HOOD", 4) || !strncmp(n, "TRUNK", 5) || !strncmp(n, "DOOR", 4) || !strncmp(n, "BUMPER", 6));
@@ -465,7 +466,14 @@ void vehicles_prepare(const RCamera *cam, float night) {
     for (int i = 0; i < VS.n; i++) {
         Veh *v = &VS.v[i];
         const AssetModel *m = M(v);
-        if (v3len(v3sub(v->pos, cam->pos)) > 350.0f) continue;
+        V3 rel = v3sub(v->pos, cam->pos);
+        float dist = v3len(rel);
+        if (dist > 350.0f) continue;
+        Priv *pr0 = v->priv >= 0 ? &VS.priv[v->priv] : NULL;
+        /* achter de camera en niet dichtbij: overslaan (schaduw van zo'n auto valt zelden in beeld) */
+        V3 cf = v3(-cam->view.m[2], -cam->view.m[6], -cam->view.m[10]);
+        if (!pr0 && dist > 18.0f && v3dot(rel, cf) < -6.0f) continue;
+        int lodp = lod_index(m), far = !pr0 && dist > 45.0f && lodp >= 0;   /* ver weg: één eenvoudig model */
         M4 vm = veh_matrix(v);
         RInstance in;
         memset(&in, 0, sizeof in);
@@ -478,7 +486,8 @@ void vehicles_prepare(const RCamera *cam, float night) {
         in.seed = (float)(i * 7 % 97);
         Priv *pr = v->priv >= 0 ? &VS.priv[v->priv] : NULL;
         for (int p = 0; p < m->nparts; p++) {
-            if (is_wheel(m, p) || is_lod(m, p) || v->state[p] == 2) continue;
+            if (is_wheel(m, p) || v->state[p] == 2) continue;
+            if (far ? (p != lodp && strncmp(m->part_name[p], "BUMPER", 6) != 0) : is_lod(m, p)) continue;
             in.model = m4_mul(vm, hinge(m, p, v->state[p] == 1 ? v->hang[p] : 0.0f));
             if (pr && pr->batch[p] >= 0) { r_batch_update(pr->batch[p], &in, 1); continue; }
             if (cnt[v->model][p] < MAX_VEH) lists[v->model][p][cnt[v->model][p]++] = in;
