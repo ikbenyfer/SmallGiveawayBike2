@@ -98,7 +98,7 @@ void main() {
         vec3 fl = vec3(0.0);
         for (int i = 1; i <= 3; i++) {
             vec2 sp = uv + gv * (float(i) * 0.55);
-            vec3 c = max(texture(uBloom, sp).rgb - 1.5, 0.0);
+            vec3 c = max(texture(uBloom, sp).rgb * uBloomNorm - 4.0, 0.0);
             fl += c * vec3(0.8, 0.9, 1.1) * (1.0 - length(sp - 0.5) * 1.4);
         }
         hdr += max(fl, 0.0) * uFlare * 0.05;

@@ -539,6 +539,7 @@ int main(int argc, char **argv) {
                 missions_update(0.6f, people_player_pos(), -1, 0);
                 cam_look_at(&cam, missions_view()->cam_pos, missions_view()->cam_at);
             } else if (s->person == 6 || s->person == 7) {   /* hoofdmenu en kaart (met de stad erachter) */
+                if (missions_view()->cutscene) missions_skip_cutscene();
                 if (ui_mode() != (s->person == 6 ? UI_MAIN : UI_MAP)) ui_open(s->person == 6 ? UI_MAIN : UI_MAP);
                 cam_look_at(&cam, v3(60, 38, -120), v3(0, 12, 0));
             } else if (s->person == 4) {   /* richten met het pistool (over de schouder) */
@@ -833,7 +834,7 @@ int main(int argc, char **argv) {
         if (O.shot && loaded) {
             /* menu/kaart/ondertitels ook in de shots tekenen */
             const MissionView *mv = missions_view();
-            if (mv->line) {
+            if (mv->line && ui_mode() == UI_NONE) {
                 r_rect((float)dw * 0.5f - 420, (float)dh - 150, 840, 64, 0, 0, 0, 150);
                 r_text((float)dw * 0.5f - 400, (float)dh - 142, 2.0f, mv->speaker, 255, 200, 80);
                 r_text((float)dw * 0.5f - 400, (float)dh - 114, 2.2f, mv->line, 255, 255, 255);
