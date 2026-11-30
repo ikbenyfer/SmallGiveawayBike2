@@ -226,20 +226,6 @@ int ui_key(SDL_Scancode sc) {
         U.rebinding = -2;
         return UA_NONE;
     }
-    if (U.mode == UI_MAP && nl_active()) {
-        float sz = fminf(w * 0.9f, h * 0.84f), ox = (w - sz) * 0.5f, oy = h * 0.1f, sc = sz / 900.0f;
-        r_rect(0, 0, (float)w, (float)h, 10, 12, 16, 230);
-        r_rect(ox, oy, sz, sz, 34, 40, 36, 255);
-        nl_map(ox, oy, sz, sz, pl.x, pl.z, sc, 640.0f);
-        r_rect(ox + sz * 0.5f - 6, oy + sz * 0.5f - 6, 12, 12, 255, 255, 255, 255);
-        r_rect(ox + sz * 0.5f + sinf(yaw) * 14 - 3, oy + sz * 0.5f + cosf(yaw) * 14 - 3, 6, 6, 230, 60, 50, 255);   /* noorden (-z) boven */
-        char b[128];
-        snprintf(b, sizeof b, "KAART - REAL NL  %s", nl_place());
-        r_text(20, 20, 3.0f, b, 255, 255, 255);
-        r_text(20, 56, 1.8f, "wit = jij   grijs = auto   rood = fietspad   donker = voetpad   (900 m breed)   M = sluiten", 200, 200, 200);
-        r_overlay_flush();
-        return;
-    }
     if (U.mode == UI_MAP) {
         if (sc == SDL_SCANCODE_ESCAPE || sc == BIND[ACT_MAP] || sc == SDL_SCANCODE_TAB) U.mode = UI_NONE;
         return UA_NONE;
@@ -343,6 +329,20 @@ static void nl_map(float ox, float oy, float sw, float sh, float cx, float cz, f
 
 void ui_draw(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol, int nm) {
     if (U.mode == UI_NONE) return;
+    if (U.mode == UI_MAP && nl_active()) {
+        float sz = fminf(w * 0.9f, h * 0.84f), ox = (w - sz) * 0.5f, oy = h * 0.1f, sc = sz / 900.0f;
+        r_rect(0, 0, (float)w, (float)h, 10, 12, 16, 230);
+        r_rect(ox, oy, sz, sz, 34, 40, 36, 255);
+        nl_map(ox, oy, sz, sz, pl.x, pl.z, sc, 640.0f);
+        r_rect(ox + sz * 0.5f - 6, oy + sz * 0.5f - 6, 12, 12, 255, 255, 255, 255);
+        r_rect(ox + sz * 0.5f + sinf(yaw) * 14 - 3, oy + sz * 0.5f + cosf(yaw) * 14 - 3, 6, 6, 230, 60, 50, 255);   /* noorden (-z) boven */
+        char b[128];
+        snprintf(b, sizeof b, "KAART - REAL NL  %s", nl_place());
+        r_text(20, 20, 3.0f, b, 255, 255, 255);
+        r_text(20, 56, 1.8f, "wit = jij   grijs = auto   rood = fietspad   donker = voetpad   (900 m breed)   M = sluiten", 200, 200, 200);
+        r_overlay_flush();
+        return;
+    }
     if (U.mode == UI_MAP) {
         /* grote kaart: hele stad (ongeveer 460 x 660 m), noorden (+z) boven, +x links */
         float sc = fminf(w * 0.92f / 470.0f, h * 0.86f / 680.0f);

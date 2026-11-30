@@ -5,6 +5,8 @@
 #ifndef SGB_NLDATA_H
 #define SGB_NLDATA_H
 
+#define NL_HALF 250.0f   /* halve breedte van het gebied rond een punt (oude url-functies) */
+
 #define TILE_M 250.0f
 #define TILE_RASTER 128
 
