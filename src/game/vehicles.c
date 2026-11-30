@@ -2,6 +2,7 @@
 #include "../assets/assets.h"
 #include "../core/log.h"
 #include "testscene.h"
+#include "../audio/audio.h"
 #include <SDL.h>
 #include <stdlib.h>
 #include <string.h>
@@ -210,6 +211,7 @@ void vehicles_hit(int id, V3 wp, V3 dir, float strength) {
     Veh *v = &VS.v[id];
     const AssetModel *m = M(v);
     strength = fminf(strength, 1.5f);
+    if (strength > 0.08f) audio_impact(wp, strength);
     v->damage = fminf(1.0f, v->damage + strength * 0.22f);
     V3 lp = to_local(v, wp);
     V3 ld = v3norm(dir_local(v, dir));
@@ -637,3 +639,10 @@ void vehicles_repair(int id, const float paint[3]) {
         }
     }
 }
+
+float vehicles_slip(int id) {
+    Veh *v = &VS.v[id];
+    float sp = v3len(v->vel);
+    return sp > 3.0f ? fabsf(v3dot(v->vel, right_of(v->yaw))) / sp : 0.0f;
+}
+float vehicles_throttle_hint(int id) { return clampf(VS.v[id].accel / 6.0f, 0, 1); }

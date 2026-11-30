@@ -6,6 +6,7 @@
 #include "testscene.h"
 #include "traffic.h"
 #include "vehicles.h"
+#include "../audio/audio.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -129,6 +130,7 @@ void weapons_update(float dt, int aiming, int firing, int reload, V3 cam_pos, V3
         G.mag[G.cur]--;
         G.recoil = fminf(1.0f, G.recoil + (w->two_handed ? 0.35f : 0.5f));
         G.flash = 0.05f;
+        audio_shot(player, w->two_handed);
         V3 hand = people_player_hand_pos();
         G.muzzle = v3add(hand, v3scale(cam_dir, w->two_handed ? 0.55f : 0.2f));
         particle(G.muzzle, v3scale(cam_dir, 2.0f), 0.12f, 0.06f, 1);

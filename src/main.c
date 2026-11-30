@@ -28,6 +28,7 @@
 #include "game/weapons.h"
 #include "game/shops.h"
 #include "game/gamestate.h"
+#include "audio/audio.h"
 #include "anim/anim.h"
 #include "game/testscene.h"
 #include "platform/gl.h"
@@ -238,6 +239,7 @@ int main(int argc, char **argv) {
     log_open(appdata_file("log.txt", fbuf, sizeof fbuf));
     log_msg("Small Giveaway Bike II v%s - opslagmap: %s", SGB_VERSION, O.appdata);
     job_init(0);
+    if (!O.shot && O.bench_sec <= 0) audio_init();
 
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
@@ -530,6 +532,28 @@ int main(int argc, char **argv) {
             cam_look_at(&cam, cp, ca);
         }
         if (O.shot || O.bench_sec > 0 || free_cam || in_veh >= 0) people_update(dt, NULL);
+        /* geluid */
+        {
+            V3 fwdc = v3(-sinf(cam.yaw), 0, -cosf(cam.yaw));
+            audio_listener(cam.pos, fwdc);
+            if (in_veh >= 0) {
+                const char *ty = vehicles_type(in_veh);
+                float sp = fabsf(vehicles_speed(in_veh));
+                int kind = !strcmp(ty, "car") ? ENG_CAR : (!strcmp(ty, "motor") ? ENG_MOTOR : ENG_BIKE);
+                float gear = sp / (kind == ENG_MOTOR ? 13.0f : 11.0f);
+                float rpm = gear < 5.0f ? 0.18f + 0.82f * fmodf(gear, 1.0f) * (0.6f + 0.08f * floorf(gear)) : 1.0f;
+                const unsigned char *kk = SDL_GetKeyboardState(NULL);
+                audio_engine(kind, rpm, kk[SDL_SCANCODE_W] ? 1.0f : 0.15f, sp);
+                audio_skid(kind == ENG_BIKE ? 0.0f : smoothf(0.25f, 0.6f, vehicles_slip(in_veh)));
+            } else {
+                audio_engine(ENG_NONE, 0, 0, 0);
+                audio_skid(0);
+            }
+            RLighting al;
+            weather_lighting(&al);
+            audio_ambient(1.0f - al.night, al.rain, 1.0f, shops_inside() >= 0);
+            audio_siren(traffic_stars() > 0);
+        }
         hint = shops_update(dt, in_veh >= 0 ? vehicles_pos(in_veh) : people_player_pos(), key_use, in_veh >= 0, in_veh);
         key_lights = key_siren = key_use = key_reload = 0;
         {
@@ -720,6 +744,7 @@ int main(int argc, char **argv) {
         free(bench_ms);
     }
 
+    audio_shutdown();
     r_shutdown();
     job_shutdown();
     SDL_GL_DeleteContext(ctx);

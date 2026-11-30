@@ -105,7 +105,7 @@ jobs:
           SDL=third_party/SDL2-2.30.9/x86_64-w64-mingw32
           x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-missing-field-initializers \
             -DNDEBUG -DSGB_VERSION="\"$VER\"" -I$SDL/include -I$SDL/include/SDL2 -Ithird_party \
-            src/main.c src/core/*.c src/platform/*.c src/render/*.c src/game/*.c src/assets/*.c src/anim/*.c build/app_res.o \
+            src/main.c src/core/*.c src/platform/*.c src/render/*.c src/game/*.c src/assets/*.c src/anim/*.c src/audio/*.c build/app_res.o \
             -o build/SmallGiveawayBike2.exe \
             -L$SDL/lib -lmingw32 -lSDL2main -lSDL2 -lpsapi -lm \
             -static-libgcc -Wl,-Bstatic -lpthread -Wl,-Bdynamic -mwindows 2>&1 | tee build/win_compile.log
@@ -158,7 +158,7 @@ jobs:
           mkdir -p build
           gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-missing-field-initializers \
             -DSGB_VERSION="\"$(tr -d ' \r\n' < VERSION)-ci\"" $(sdl2-config --cflags) -Ithird_party \
-            src/main.c src/core/*.c src/platform/*.c src/render/*.c src/game/*.c src/assets/*.c src/anim/*.c \
+            src/main.c src/core/*.c src/platform/*.c src/render/*.c src/game/*.c src/assets/*.c src/anim/*.c src/audio/*.c \
             -o build/sgb2 $(sdl2-config --libs) -lm 2>&1 | tee build/linux_compile.log
           test -x build/sgb2
           mkdir -p build/data && cp -r shaders build/ && cp assets/logo_ii.png build/data/logo.png && cp -r data/textures data/models build/data/

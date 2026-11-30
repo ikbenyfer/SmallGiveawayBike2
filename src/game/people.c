@@ -4,6 +4,7 @@
 #include "../core/log.h"
 #include "testscene.h"
 #include "gamestate.h"
+#include "../audio/audio.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -179,6 +180,17 @@ void people_update(float dt, const PlayerInput *in) {
         float air = pl->pos.y > gy + 0.05f ? 1.0f : 0.0f;
         pl->an.air += (air - pl->an.air) * (1.0f - expf(-dt * 10.0f));
         pl->an.fall = smoothf(-3.0f, -8.0f, pl->vy);
+    }
+    {
+        /* voetstappen: bij elke halve loopcyclus, geluid naar de ondergrond */
+        static float last = 0;
+        float ph = pl->an.phase;
+        if (pl->an.ride == 0 && pl->an.speed > 0.4f && pl->an.air < 0.5f && ((last < SGB_PI && ph >= SGB_PI) || ph < last)) {
+            float ax = fabsf(pl->pos.x), az = fabsf(pl->pos.z);
+            int surf = pl->pos.x > 300 ? SURF_WOOD : (pl->pos.z > 160 && pl->pos.z < 240 && ax > 10 ? SURF_GRASS : (ax < 8 || az < 8 ? SURF_ASPHALT : SURF_STONE));
+            audio_footstep(pl->pos, surf, pl->an.speed > 3.0f ? 1.0f : 0.6f);
+        }
+        last = ph;
     }
     anim_step(&pl->an, dt);
     /* voetgangers: heen en weer over de stoep */
