@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "assets/assets.h"
 #include "core/jobs.h"
 #include "core/log.h"
 #include "core/sgb_math.h"
@@ -130,6 +131,10 @@ static const Shot SHOTS[] = {
     {"07_nacht_overzicht", {45, 60, -110}, {0, 0, 30}, 2.0f, 0},
     {"08_tunnel_uitgang", {0, 1.8f, 190}, {0, 2.5f, 300}, 0.0f, 0},
     {"09_f3_overlay", {2.5f, 1.8f, -70}, {0, 4, 20}, 2.0f, 1},
+    {"10_gevel_closeup", {7.5f, 2.2f, 40}, {14, 5.5f, 47}, 0.0f, 0},
+    {"11_winkelpui", {6.0f, 1.7f, 70}, {13, 2.2f, 74}, 0.0f, 0},
+    {"12_gevel_nacht", {7.5f, 2.2f, 40}, {14, 5.5f, 47}, 2.0f, 0},
+    {"13_daken", {-20, 70, 30}, {10, 30, 90}, 0.0f, 0},
 };
 
 /* ------------------------------------------------------------------ overlay */
@@ -214,6 +219,7 @@ int main(int argc, char **argv) {
     /* achtergrondwerk starten voordat de renderer zijn shaders compileert */
     job_push(&LD.jobs, job_logo, NULL);
     job_push(&LD.jobs, job_lut, NULL);
+    assets_start(O.quality);
     testscene_start();
 
     RSettings rs;
@@ -295,7 +301,8 @@ int main(int argc, char **argv) {
 
         /* ---------------- laden: laadscherm tot alles klaar is (venster blijft reageren) */
         if (!loaded) {
-            if (job_done(&LD.jobs) && testscene_ready()) {
+            int assets_ok = assets_upload_step();   /* zet per frame een stukje op de GPU */
+            if (assets_ok && job_done(&LD.jobs) && testscene_ready()) {
                 r_set_lut(LD.lut, 32);
                 testscene_upload();
                 loaded = 1;
@@ -305,7 +312,7 @@ int main(int argc, char **argv) {
                 if (f) { fprintf(f, "load_s=%.3f\n", load_s); fclose(f); }
                 bench_t0 = util_time();
             } else {
-                r_draw_splash(job_done(&LD.jobs) ? LD.logo : NULL, LD.logo_w, LD.logo_h, -1.0f);
+                r_draw_splash(job_done(&LD.jobs) ? LD.logo : NULL, LD.logo_w, LD.logo_h, assets_progress());
                 SDL_GL_SwapWindow(win);
                 SDL_Delay(1);
                 continue;
@@ -338,6 +345,7 @@ int main(int argc, char **argv) {
         RCamera rc;
         SDL_GL_GetDrawableSize(win, &dw, &dh);
         cam_to_render(&cam, dw, dh, &rc);
+        testscene_update(&rc, r_settings()->shadow_dist);
         r_render(&rc, &lit, dt);
 
         /* ---------------- fps */

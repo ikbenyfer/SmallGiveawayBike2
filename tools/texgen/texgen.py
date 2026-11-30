@@ -108,7 +108,8 @@ def normal_from_height(h, strength):
     """Hoogte (0..1, in 'texels x strength') -> tangent-space normal (naadloos, met wrap)."""
     dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5 * strength
     dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5 * strength
-    nx, ny, nz = -dx, dy, np.ones_like(h)   # beeld-y loopt omlaag; OpenGL-groen = omhoog
+    # de engine uploadt de bovenste rij eerst (v loopt omlaag in het beeld) en leidt de bitangent af uit +v
+    nx, ny, nz = -dx, -dy, np.ones_like(h)
     l = np.sqrt(nx * nx + ny * ny + nz * nz)
     return np.stack([nx / l, ny / l, nz / l], -1)
 

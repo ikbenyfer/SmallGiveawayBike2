@@ -23,7 +23,7 @@
 #define OV_MAX_VERTS 60000
 
 typedef struct { GLuint vao, vbo, ibo; int count; } GMesh;
-typedef struct { int mesh; GLuint vao, ibuf; int n; } GBatch;
+typedef struct { int mesh; GLuint vao, ibuf; int n, cap, mask; } GBatch;
 typedef struct { GLuint id; double bytes; } TrackedTex;
 typedef struct { float x, y; unsigned char c[4]; } OvVtx;
 
@@ -51,6 +51,10 @@ static struct {
     int nmesh;
     GBatch batch[MAX_BATCH];
     int nbatch;
+
+    GLuint t_mat_a, t_mat_n, t_mat_m, t_detail, t_dummy_arr;
+    int mat_layers, mat_size, glass_layer, aniso;
+    float mat_tile[64];
 
     int light_mesh;
     GLuint light_vao, light_ibuf;
@@ -381,6 +385,16 @@ int r_init(const RSettings *s, int win_w, int win_h) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     set_identity_lut();
+    for (int i = 0; i < 64; i++) R.mat_tile[i] = 1.0f;
+    {
+        unsigned char px[4] = {128, 128, 255, 255};
+        r_set_detail(px, 1);
+        glGenTextures(1, &R.t_dummy_arr);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, R.t_dummy_arr);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 1, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
 
     /* lichtvolume: lage bol */
     MeshData sp = {0};
@@ -446,6 +460,19 @@ void r_apply_settings(const RSettings *s) {
 }
 
 /* ------------------------------------------------------------------ meshes en batches */
+static void mesh_attribs(void) {
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)0);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)12);
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)24);
+    glEnableVertexAttribArray(10);
+    glVertexAttribPointer(10, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)32);
+    glEnableVertexAttribArray(11);
+    glVertexAttribPointer(11, 1, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)48);
+}
+
 int r_mesh_add(const MeshData *md) {
     if (R.nmesh >= MAX_MESH) return -1;
     GMesh *m = &R.mesh[R.nmesh];
@@ -457,37 +484,31 @@ int r_mesh_add(const MeshData *md) {
     glGenBuffers(1, &m->ibo);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m->ibo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(unsigned) * (size_t)md->ni, md->idx, GL_STATIC_DRAW);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)0);
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)12);
-    glEnableVertexAttribArray(2);
-    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)24);
+    mesh_attribs();
     glBindVertexArray(0);
     m->count = md->ni;
     R.vram_static += sizeof(Vtx) * (double)md->nv + sizeof(unsigned) * (double)md->ni;
     return R.nmesh++;
 }
 
-int r_batch_add(int mesh, const RInstance *inst, int n) {
-    if (R.nbatch >= MAX_BATCH || mesh < 0 || mesh >= R.nmesh || n <= 0) return -1;
+static int batch_new(int mesh, const RInstance *inst, int n, int cap, int mask, int dyn) {
+    if (R.nbatch >= MAX_BATCH || mesh < 0 || mesh >= R.nmesh) return -1;
     GBatch *b = &R.batch[R.nbatch];
     GMesh *m = &R.mesh[mesh];
     b->mesh = mesh;
     b->n = n;
+    b->cap = n > cap ? n : cap;
+    b->mask = mask;
+    n = b->cap > 0 ? b->cap : 1;
+    if (dyn) inst = NULL;
     glGenVertexArrays(1, &b->vao);
     glBindVertexArray(b->vao);
     glBindBuffer(GL_ARRAY_BUFFER, m->vbo);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)0);
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)12);
-    glEnableVertexAttribArray(2);
-    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)24);
+    mesh_attribs();
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m->ibo);
     glGenBuffers(1, &b->ibuf);
     glBindBuffer(GL_ARRAY_BUFFER, b->ibuf);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(RInstance) * (size_t)n, inst, GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(RInstance) * (size_t)n, inst, dyn ? GL_STREAM_DRAW : GL_STATIC_DRAW);
     for (int i = 0; i < 7; i++) {
         glEnableVertexAttribArray((GLuint)(3 + i));
         glVertexAttribPointer((GLuint)(3 + i), 4, GL_FLOAT, GL_FALSE, sizeof(RInstance), (void *)(size_t)(i * 16));
@@ -496,6 +517,103 @@ int r_batch_add(int mesh, const RInstance *inst, int n) {
     glBindVertexArray(0);
     R.vram_static += sizeof(RInstance) * (double)n;
     return R.nbatch++;
+}
+
+int r_batch_add(int mesh, const RInstance *inst, int n) {
+    if (n <= 0) return -1;
+    return batch_new(mesh, inst, n, n, R_PASS_ALL, 0);
+}
+
+int r_batch_dynamic(int mesh, int capacity, int pass_mask) { return batch_new(mesh, NULL, 0, capacity, pass_mask, 1); }
+
+void r_batch_update(int id, const RInstance *inst, int n) {
+    if (id < 0 || id >= R.nbatch) return;
+    GBatch *b = &R.batch[id];
+    if (n > b->cap) n = b->cap;
+    b->n = n;
+    if (n <= 0) return;
+    glBindBuffer(GL_ARRAY_BUFFER, b->ibuf);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(RInstance) * (size_t)b->cap, NULL, GL_STREAM_DRAW);   /* oude buffer loslaten */
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(RInstance) * (size_t)n, inst);
+}
+
+/* ------------------------------------------------------------------ materialen (texture arrays) */
+#define SGB_TEX_MAX_ANISO 0x84FE
+#define SGB_MAX_TEX_MAX_ANISO 0x84FF
+
+static GLuint new_array(GLint ifmt, int size, int layers) {
+    GLuint t;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, t);
+    int lv = 0;
+    for (int sz = size; sz >= 1; sz /= 2, lv++)
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, lv, ifmt, sz, sz, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    if (R.aniso > 1) glTexParameterf(GL_TEXTURE_2D_ARRAY, SGB_TEX_MAX_ANISO, (float)R.aniso);
+    R.vram_static += (double)size * size * layers * 4 * 1.34;
+    return t;
+}
+
+void r_mat_begin(int layers, int size) {
+    if (R.t_mat_a) {
+        R.vram_static -= (double)R.mat_size * R.mat_size * R.mat_layers * 4 * 1.34 * 3;
+        glDeleteTextures(1, &R.t_mat_a);
+        glDeleteTextures(1, &R.t_mat_n);
+        glDeleteTextures(1, &R.t_mat_m);
+    }
+    R.aniso = 1;
+    if (gl_has_ext("GL_EXT_texture_filter_anisotropic") || gl_has_ext("GL_ARB_texture_filter_anisotropic")) {
+        GLint mx = 1;
+        glGetIntegerv(SGB_MAX_TEX_MAX_ANISO, &mx);
+        int want = R.set.quality >= Q_HIGH ? 8 : 4;
+        R.aniso = mx < want ? mx : want;
+    }
+    R.mat_layers = layers;
+    R.mat_size = size;
+    R.t_mat_a = new_array(GL_SRGB8_ALPHA8, size, layers);
+    R.t_mat_n = new_array(GL_RGBA8, size, layers);
+    R.t_mat_m = new_array(GL_RGBA8, size, layers);
+}
+
+void r_mat_layer(int layer, const unsigned char *a, const unsigned char *n, const unsigned char *m) {
+    if (layer < 0 || layer >= R.mat_layers) return;
+    const unsigned char *src[3] = {a, n, m};
+    GLuint tex[3] = {R.t_mat_a, R.t_mat_n, R.t_mat_m};
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    for (int i = 0; i < 3; i++) {
+        if (!src[i]) continue;
+        glBindTexture(GL_TEXTURE_2D_ARRAY, tex[i]);
+        glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, R.mat_size, R.mat_size, 1, GL_RGBA, GL_UNSIGNED_BYTE, src[i]);
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+}
+
+void r_mat_finish(const float *tiles, int n, int glass_layer) {
+    GLuint tex[3] = {R.t_mat_a, R.t_mat_n, R.t_mat_m};
+    for (int i = 0; i < 3; i++) {
+        glBindTexture(GL_TEXTURE_2D_ARRAY, tex[i]);
+        glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+    }
+    for (int i = 0; i < n && i < 64; i++) R.mat_tile[i] = tiles[i];
+    R.glass_layer = glass_layer;
+    log_msg("materialen: %d lagen van %dx%d, anisotroop %dx", R.mat_layers, R.mat_size, R.mat_size, R.aniso);
+}
+
+void r_set_detail(const unsigned char *rgba, int size) {
+    if (!R.t_detail) glGenTextures(1, &R.t_detail);
+    glBindTexture(GL_TEXTURE_2D, R.t_detail);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    R.vram_static += (double)size * size * 4 * 1.34;
 }
 
 void r_set_lights(const RPointLight *l, int n) {
@@ -574,9 +692,10 @@ static void compute_cascades(const RCamera *cam, V3 sun) {
 }
 
 /* ------------------------------------------------------------------ tekenen */
-static void draw_batches(void) {
+static void draw_batches(int mask) {
     for (int i = 0; i < R.nbatch; i++) {
         GBatch *b = &R.batch[i];
+        if (!(b->mask & mask) || b->n <= 0) continue;
         glBindVertexArray(b->vao);
         glDrawElementsInstanced(GL_TRIANGLES, R.mesh[b->mesh].count, GL_UNSIGNED_INT, (void *)0, b->n);
         R.stats.draw_calls++;
@@ -625,7 +744,7 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
             glBindFramebuffer(GL_FRAMEBUFFER, R.fb_shadow[c]);
             glClear(GL_DEPTH_BUFFER_BIT);
             um4(R.p_shadow, "uViewProj", &R.cascade_vp[c]);
-            draw_batches();
+            draw_batches(R_PASS_SHADOW);
         }
     } else {
         for (int c = 0; c < R.set.shadow_cascades; c++) {
@@ -646,7 +765,25 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     glUseProgram(R.p_gbuf);
     um4(R.p_gbuf, "uViewProj", &vp);
     u1f(R.p_gbuf, "uNight", L->night);
-    draw_batches();
+    u3v(R.p_gbuf, "uCamPos", cam->pos);
+    u1i(R.p_gbuf, "uMatA", 0);
+    u1i(R.p_gbuf, "uMatN", 1);
+    u1i(R.p_gbuf, "uMatM", 2);
+    u1i(R.p_gbuf, "uDetail", 3);
+    u1i(R.p_gbuf, "uGlassLayer", R.glass_layer);
+    u1i(R.p_gbuf, "uHasMats", R.t_mat_a != 0);
+    glUniform1fv(U(R.p_gbuf, "uTile"), 64, R.mat_tile);
+    if (R.t_mat_a) {
+        bind_tex(0, GL_TEXTURE_2D_ARRAY, R.t_mat_a);
+        bind_tex(1, GL_TEXTURE_2D_ARRAY, R.t_mat_n);
+        bind_tex(2, GL_TEXTURE_2D_ARRAY, R.t_mat_m);
+    } else {
+        bind_tex(0, GL_TEXTURE_2D_ARRAY, R.t_dummy_arr);
+        bind_tex(1, GL_TEXTURE_2D_ARRAY, R.t_dummy_arr);
+        bind_tex(2, GL_TEXTURE_2D_ARRAY, R.t_dummy_arr);
+    }
+    bind_tex(3, GL_TEXTURE_2D, R.t_detail);
+    draw_batches(R_PASS_GBUF);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDepthMask(GL_FALSE);

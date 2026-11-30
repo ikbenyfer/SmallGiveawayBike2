@@ -33,6 +33,7 @@ typedef void (APIENTRY *SGBPFN_glDeleteTextures)(GLsizei n, const GLuint *t);
 typedef void (APIENTRY *SGBPFN_glBindTexture)(GLenum target, GLuint t);
 typedef void (APIENTRY *SGBPFN_glActiveTexture)(GLenum unit);
 typedef void (APIENTRY *SGBPFN_glTexImage2D)(GLenum target, GLint level, GLint ifmt, GLsizei w, GLsizei h, GLint border, GLenum fmt, GLenum type, const void *px);
+typedef void (APIENTRY *SGBPFN_glTexSubImage3D)(GLenum target, GLint level, GLint x, GLint y, GLint z, GLsizei w, GLsizei h, GLsizei d, GLenum fmt, GLenum type, const void *px);
 typedef void (APIENTRY *SGBPFN_glTexImage3D)(GLenum target, GLint level, GLint ifmt, GLsizei w, GLsizei h, GLsizei d, GLint border, GLenum fmt, GLenum type, const void *px);
 typedef void (APIENTRY *SGBPFN_glTexParameteri)(GLenum target, GLenum pname, GLint param);
 typedef void (APIENTRY *SGBPFN_glTexParameterf)(GLenum target, GLenum pname, GLfloat param);
@@ -120,6 +121,7 @@ extern SGBPFN_glDeleteTextures sgb_glDeleteTextures;
 extern SGBPFN_glBindTexture sgb_glBindTexture;
 extern SGBPFN_glActiveTexture sgb_glActiveTexture;
 extern SGBPFN_glTexImage2D sgb_glTexImage2D;
+extern SGBPFN_glTexSubImage3D sgb_glTexSubImage3D;
 extern SGBPFN_glTexImage3D sgb_glTexImage3D;
 extern SGBPFN_glTexParameteri sgb_glTexParameteri;
 extern SGBPFN_glTexParameterf sgb_glTexParameterf;
@@ -208,6 +210,7 @@ extern SGBPFN_glBlitFramebuffer sgb_glBlitFramebuffer;
 #define glBindTexture sgb_glBindTexture
 #define glActiveTexture sgb_glActiveTexture
 #define glTexImage2D sgb_glTexImage2D
+#define glTexSubImage3D sgb_glTexSubImage3D
 #define glTexImage3D sgb_glTexImage3D
 #define glTexParameteri sgb_glTexParameteri
 #define glTexParameterf sgb_glTexParameterf
@@ -297,6 +300,7 @@ extern SGBPFN_glBlitFramebuffer sgb_glBlitFramebuffer;
     X(glBindTexture) \
     X(glActiveTexture) \
     X(glTexImage2D) \
+    X(glTexSubImage3D) \
     X(glTexImage3D) \
     X(glTexParameteri) \
     X(glTexParameterf) \

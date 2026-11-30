@@ -1,9 +1,12 @@
-/* Testscène voor mijlpaal 1: een straat in "Freebie Heights" met hoge gebouwen, een kruising,
- * een tunnel (eye adaptation), een plein met materiaalbollen en ongeveer 200 lampen.
- * Alles is placeholder-geometrie: echte modellen en textures komen in mijlpaal 2 en 3. */
+/* Testscène (mijlpaal 1-2): een stuk Freebie Heights met echte gebouwmodellen uit Blender, getextureerde
+ * straten en stoepen, een kruising, een tunnel (eye adaptation), een plein met materiaalbollen en ~160 lampen.
+ * De echte wijk (Old Giveaway) komt in mijlpaal 5. */
 #include "testscene.h"
+#include "../assets/assets.h"
 #include "../core/jobs.h"
 #include "../core/log.h"
+#include "../core/util.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,6 +14,11 @@ enum { MESH_PLANE, MESH_BOX, MESH_SPHERE, MESH_CYL, MESH_COUNT };
 
 #define MAX_INST 4096
 #define MAX_LAMPS 512
+#define MAX_PLACE 512
+#define MAX_KIND 64
+
+typedef struct { char name[48], kind[16]; float w, d; } BKind;
+typedef struct { int kind; M4 m; V3 c; } Place;
 
 static struct {
     MeshData md[MESH_COUNT];
@@ -20,8 +28,16 @@ static struct {
     int lamp_kind[MAX_LAMPS];      /* 0 straat, 1 neon, 2 tunnel */
     int nlamps;
     RPointLight frame_lights[MAX_LAMPS];
+    BKind kinds[MAX_KIND];
+    int nkinds;
+    Place place[MAX_PLACE];
+    int nplace;
+    int model_of_kind[MAX_KIND];
+    int batch_view[MAX_KIND][3], batch_shadow[MAX_KIND][2];
+    RInstance *tmp;
     JobGroup jobs;
     int uploaded;
+    int m_asphalt, m_sidewalk, m_concrete, m_grass, m_metal;
 } S;
 
 static RInstance *add(int mesh, M4 model, float r, float g, float b, float rough, float metal, int pattern) {
@@ -44,6 +60,11 @@ static RInstance *box(float x, float y0, float z, float sx, float sy, float sz, 
     return add(MESH_BOX, m, r, g, b, rough, 0, pat);
 }
 
+/* getextureerde doos (materiaal-laag, wereldprojectie) */
+static RInstance *tbox(float x, float y0, float z, float sx, float sy, float sz, int layer, int fallback_pat) {
+    return box(x, y0, z, sx, sy, sz, 0.5f, 0.5f, 0.5f, 0.8f, layer >= 0 ? 100 + layer : fallback_pat);
+}
+
 static void lamp(float x, float y, float z, float radius, float r, float g, float b, float inten, int kind) {
     if (S.nlamps >= MAX_LAMPS) return;
     RPointLight *l = &S.lamps[S.nlamps];
@@ -64,53 +85,93 @@ static void street_lamp(float x, float z, float side) {
     lamp(x - side * 1.1f, 5.6f, z, 16.0f, 1.0f, 0.72f, 0.42f, 90.0f, 0);
 }
 
-static void building(unsigned *rng, float x, float z, float w, float d, float h) {
-    static const float pal[6][3] = {
-        {0.42f, 0.20f, 0.15f}, {0.36f, 0.17f, 0.13f}, {0.50f, 0.47f, 0.43f},
-        {0.58f, 0.51f, 0.40f}, {0.26f, 0.26f, 0.28f}, {0.47f, 0.36f, 0.28f}};
-    const float *c = pal[rng_next(rng) % 6];
-    RInstance *b = box(x, 0, z, w, h, d, c[0], c[1], c[2], 0.85f, 2);
-    if (b) b->seed = rng_range(rng, 0, 100);
-    /* dakrand en een opbouw op het dak (schaduw + AO op het dak) */
-    box(x, h, z, w + 0.4f, 0.6f, d + 0.4f, c[0] * 0.8f, c[1] * 0.8f, c[2] * 0.8f, 0.9f, 4);
-    if (rng_f(rng) < 0.7f) box(x + rng_range(rng, -w * 0.2f, w * 0.2f), h + 0.6f, z, w * 0.35f, 3.0f, d * 0.3f, 0.4f, 0.4f, 0.4f, 0.9f, 4);
-    /* neon-bord aan de straatkant */
-    int nsigns = 1 + (rng_f(rng) < 0.6f);
-    for (int sgn = 0; sgn < nsigns; sgn++) {
-        static const float neon[5][3] = {{1.0f, 0.15f, 0.55f}, {0.15f, 0.8f, 1.0f}, {0.3f, 1.0f, 0.35f}, {1.0f, 0.55f, 0.1f}, {0.7f, 0.3f, 1.0f}};
-        const float *n = neon[rng_next(rng) % 5];
-        float side = x > 0 ? -1.0f : 1.0f;
-        float fx = x + side * (w * 0.5f + 0.15f);
-        float fy = rng_range(rng, 4.0f, 8.0f);
-        float fz = z + rng_range(rng, -d * 0.3f, d * 0.3f);
-        RInstance *s = box(fx, fy, fz, 0.25f, 1.2f, 3.0f, 0.1f, 0.1f, 0.1f, 0.4f, 0);
-        if (s) { s->emis_color[0] = n[0]; s->emis_color[1] = n[1]; s->emis_color[2] = n[2]; s->emissive = -2; }
-        lamp(fx + side * 1.2f, fy + 0.6f, fz, 9.0f, n[0], n[1], n[2], 45.0f, 1);
+/* neon-bord aan de gevel; fx = gevelvlak, side = richting naar de straat (x) */
+static void neon_sign(unsigned *rng, float fx, float z, float side, float halfw) {
+    static const float neon[5][3] = {{1.0f, 0.15f, 0.55f}, {0.15f, 0.8f, 1.0f}, {0.3f, 1.0f, 0.35f}, {1.0f, 0.55f, 0.1f}, {0.7f, 0.3f, 1.0f}};
+    const float *n = neon[rng_next(rng) % 5];
+    float fy = rng_range(rng, 5.0f, 9.0f);
+    float fz = z + rng_range(rng, -halfw * 0.6f, halfw * 0.6f);
+    RInstance *s = box(fx + side * 0.2f, fy, fz, 0.2f, 1.1f, 2.6f, 0.1f, 0.1f, 0.1f, 0.4f, 0);
+    if (s) { s->emis_color[0] = n[0]; s->emis_color[1] = n[1]; s->emis_color[2] = n[2]; s->emissive = -2; }
+    lamp(fx + side * 1.3f, fy + 0.55f, fz, 9.0f, n[0], n[1], n[2], 45.0f, 1);
+}
+
+static int pick_kind(unsigned *rng, float dist) {
+    const char *want = dist < 45 ? (rng_f(rng) < 0.6f ? "tower" : "office")
+                     : dist < 95 ? (rng_f(rng) < 0.5f ? "office" : "walkup")
+                     : (rng_f(rng) < 0.55f ? "walkup" : "rowhouse");
+    int cand[MAX_KIND], n = 0;
+    for (int i = 0; i < S.nkinds; i++)
+        if (strcmp(S.kinds[i].kind, want) == 0) cand[n++] = i;
+    if (n == 0) return S.nkinds > 0 ? (int)(rng_next(rng) % (unsigned)S.nkinds) : -1;
+    return cand[rng_next(rng) % (unsigned)n];
+}
+
+/* gebouwen langs een straat: van 'from' naar 'to' langs de as; 'side' = kant; 'face' = draaiing (radialen) */
+static void row_of_buildings(unsigned *rng, int along_z, float from, float to, float front, float side, float face) {
+    float dir = to > from ? 1.0f : -1.0f;
+    float t = from;
+    while (1) {
+        float dist = fabsf(t);
+        int k = pick_kind(rng, dist);
+        if (k < 0 || S.nplace >= MAX_PLACE) return;
+        BKind *bk = &S.kinds[k];
+        float w = bk->w, d = bk->d;
+        if ((dir > 0 && t + w > to) || (dir < 0 && t - w < to)) return;
+        float mid = t + dir * w * 0.5f;
+        float off = front + d * 0.5f;
+        V3 c = along_z ? v3(side * off, 0, mid) : v3(mid, 0, side * off);
+        Place *p = &S.place[S.nplace++];
+        p->kind = k;
+        p->m = m4_mul(m4_translate(c), m4_rot_y(face));
+        p->c = c;
+        if (rng_f(rng) < 0.6f && strcmp(bk->kind, "rowhouse") != 0) {
+            if (along_z) neon_sign(rng, side * front, mid, -side, w * 0.5f);
+        }
+        t += dir * (w + rng_range(rng, 0.2f, 1.2f));
     }
+}
+
+static void read_kinds(void) {
+    char p[1024];
+    char *txt = util_read_file(util_path("data/models/buildings.txt", p, sizeof p), NULL);
+    if (!txt) return;
+    char *s = txt;
+    while (*s && S.nkinds < MAX_KIND) {
+        BKind *k = &S.kinds[S.nkinds];
+        int used = 0;
+        if (sscanf(s, "%47s %15s %f %f%n", k->name, k->kind, &k->w, &k->d, &used) == 4) S.nkinds++;
+        char *nl = strchr(s, '\n');
+        if (!nl) break;
+        s = nl + 1;
+    }
+    free(txt);
 }
 
 static void build_job(void *unused) {
     (void)unused;
     md_plane(&S.md[MESH_PLANE], 8);
-    md_box_ground(&S.md[MESH_BOX]);   /* onderkant op y = 0 */
+    md_box_ground(&S.md[MESH_BOX]);
     md_sphere(&S.md[MESH_SPHERE], 48, 24);
     md_cylinder(&S.md[MESH_CYL], 16);
     for (int i = 0; i < MESH_COUNT; i++) S.inst[i] = (RInstance *)calloc(MAX_INST, sizeof(RInstance));
+    read_kinds();
 
     unsigned rng = 12345u;
     /* grond */
-    add(MESH_PLANE, m4_scale(v3(1200, 1, 1200)), 0.17f, 0.17f, 0.16f, 0.95f, 0, 4);
+    RInstance *g = add(MESH_PLANE, m4_scale(v3(1200, 1, 1200)), 0.5f, 0.5f, 0.5f, 0.95f, 0, S.m_concrete >= 0 ? 100 + S.m_concrete : 4);
+    if (g) g->albedo[0] = g->albedo[1] = g->albedo[2] = 0.42f;
     /* hoofdstraat (z) en dwarsstraat (x) */
-    box(0, 0, 90, 16, 0.03f, 520, 0.11f, 0.11f, 0.115f, 0.75f, 1);
-    box(0, 0, 0, 320, 0.032f, 16, 0.11f, 0.11f, 0.115f, 0.75f, 1);
+    tbox(0, 0, 90, 16, 0.03f, 520, S.m_asphalt, 1);
+    tbox(0, 0, 0, 320, 0.032f, 16, S.m_asphalt, 1);
     /* stoepen */
     for (int s = -1; s <= 1; s += 2) {
-        box(s * 10.5f, 0, -84, 5, 0.15f, 142, 0.5f, 0.49f, 0.46f, 0.8f, 3);
-        box(s * 10.5f, 0, 84, 5, 0.15f, 142, 0.5f, 0.49f, 0.46f, 0.8f, 3);
-        box(-84, 0, s * 10.5f, 142, 0.15f, 5, 0.5f, 0.49f, 0.46f, 0.8f, 3);
-        box(84, 0, s * 10.5f, 142, 0.15f, 5, 0.5f, 0.49f, 0.46f, 0.8f, 3);
+        tbox(s * 10.5f, 0, -84, 5, 0.15f, 142, S.m_sidewalk, 3);
+        tbox(s * 10.5f, 0, 84, 5, 0.15f, 142, S.m_sidewalk, 3);
+        tbox(-84, 0, s * 10.5f, 142, 0.15f, 5, S.m_sidewalk, 3);
+        tbox(84, 0, s * 10.5f, 142, 0.15f, 5, S.m_sidewalk, 3);
     }
-    /* middenstreep */
+    /* wegmarkering */
     for (float z = -165; z < 345; z += 6) {
         if (z > -10 && z < 10) continue;
         box(0, 0, z, 0.15f, 0.04f, 3.0f, 0.75f, 0.73f, 0.68f, 0.6f, 0);
@@ -120,36 +181,21 @@ static void build_job(void *unused) {
         box(x, 0, 0, 3.0f, 0.042f, 0.15f, 0.75f, 0.73f, 0.68f, 0.6f, 0);
     }
 
-    /* gebouwen langs de hoofdstraat: hoog bij de kruising (centrum), lager verder weg */
+    /* gebouwen (echte modellen): voorkant naar de straat */
+    const float H = SGB_PI * 0.5f;
     for (int s = -1; s <= 1; s += 2) {
-        for (int seg = 0; seg < 2; seg++) {
-            float z = seg == 0 ? -14.0f : 14.0f, dir = seg == 0 ? -1.0f : 1.0f;
-            float zend = seg == 0 ? -150.0f : 145.0f;
-            while ((dir < 0 && z > zend) || (dir > 0 && z < zend)) {
-                float w = rng_range(&rng, 14, 26), dd = rng_range(&rng, 18, 30);
-                if ((dir < 0 && z - w < zend) || (dir > 0 && z + w > zend)) break;   /* niet over het plein/de tunnel */
-                float dist = fabsf(z);
-                float h = rng_range(&rng, 12, 30) + 70.0f * expf(-dist / 60.0f) * rng_f(&rng);
-                building(&rng, s * (13.0f + dd * 0.5f), z + dir * w * 0.5f, dd, w, h);
-                z += dir * (w + rng_range(&rng, 0.0f, 1.5f));
-            }
-        }
-        /* langs de dwarsstraat */
-        for (int seg = 0; seg < 2; seg++) {
-            float x = seg == 0 ? -14.0f - 30.0f : 14.0f + 30.0f, dir = seg == 0 ? -1.0f : 1.0f;
-            for (int i = 0; i < 5; i++) {
-                float w = rng_range(&rng, 16, 24), dd = rng_range(&rng, 16, 24);
-                float h = rng_range(&rng, 10, 26);
-                building(&rng, x + dir * w * 0.5f, s * (13.0f + dd * 0.5f), w, dd, h);
-                x += dir * (w + 1.0f);
-            }
-        }
+        float face_z = s > 0 ? -H : H;                 /* +x-kant kijkt naar -x, -x-kant naar +x */
+        row_of_buildings(&rng, 1, -14.0f, -150.0f, 13.0f, (float)s, face_z);
+        row_of_buildings(&rng, 1, 14.0f, 145.0f, 13.0f, (float)s, face_z);
+        float face_x = s > 0 ? SGB_PI : 0.0f;          /* +z-kant kijkt naar -z */
+        row_of_buildings(&rng, 0, -44.0f, -150.0f, 13.0f, (float)s, face_x);
+        row_of_buildings(&rng, 0, 44.0f, 150.0f, 13.0f, (float)s, face_x);
     }
 
     /* straatlantaarns */
     for (float z = -150; z < 340; z += 18) {
         if (z > -14 && z < 14) continue;
-        if (z > 158 && z < 242) continue;   /* in de tunnel hangen eigen lampen */
+        if (z > 158 && z < 242) continue;
         street_lamp(8.7f, z, 1);
         street_lamp(-8.7f, z + 9, -1);
     }
@@ -159,47 +205,51 @@ static void build_job(void *unused) {
         street_lamp(x + 9, -8.7f, -1);
     }
 
-    /* tunnel (eye adaptation): 80 m lang, donker binnen */
+    /* tunnel: 80 m lang, donker binnen */
     float tz0 = 160, tz1 = 240;
-    box(-9.2f, 0, (tz0 + tz1) * 0.5f, 1.2f, 7.5f, tz1 - tz0, 0.4f, 0.39f, 0.37f, 0.9f, 4);
-    box(9.2f, 0, (tz0 + tz1) * 0.5f, 1.2f, 7.5f, tz1 - tz0, 0.4f, 0.39f, 0.37f, 0.9f, 4);
-    box(0, 7.5f, (tz0 + tz1) * 0.5f, 19.6f, 1.5f, tz1 - tz0, 0.4f, 0.39f, 0.37f, 0.9f, 4);
-    /* heuvel over de tunnel heen */
-    box(-40, 0, (tz0 + tz1) * 0.5f, 60, 9.0f, tz1 - tz0, 0.22f, 0.27f, 0.16f, 0.95f, 4);
-    box(40, 0, (tz0 + tz1) * 0.5f, 60, 9.0f, tz1 - tz0, 0.22f, 0.27f, 0.16f, 0.95f, 4);
+    tbox(-9.2f, 0, (tz0 + tz1) * 0.5f, 1.2f, 7.5f, tz1 - tz0, S.m_concrete, 4);
+    tbox(9.2f, 0, (tz0 + tz1) * 0.5f, 1.2f, 7.5f, tz1 - tz0, S.m_concrete, 4);
+    tbox(0, 7.5f, (tz0 + tz1) * 0.5f, 19.6f, 1.5f, tz1 - tz0, S.m_concrete, 4);
+    tbox(-40, 0, (tz0 + tz1) * 0.5f, 60, 9.0f, tz1 - tz0, S.m_grass, 4);
+    tbox(40, 0, (tz0 + tz1) * 0.5f, 60, 9.0f, tz1 - tz0, S.m_grass, 4);
     for (float z = tz0 + 6; z < tz1; z += 12) {
         RInstance *t = box(0, 7.3f, z, 3.0f, 0.15f, 0.4f, 0.9f, 0.8f, 0.6f, 0.3f, 0);
         if (t) { t->emis_color[0] = 1.0f; t->emis_color[1] = 0.6f; t->emis_color[2] = 0.25f; t->emissive = 4.0f; }
         lamp(0, 6.8f, z, 13.0f, 1.0f, 0.6f, 0.25f, 50.0f, 2);
     }
 
-    /* plein met materiaalbollen (ruwheid links -> rechts, onder: metaal) */
+    /* plein met materiaalbollen (ruwheid links -> rechts, achter: metaal) */
     float pz = -175;
-    box(0, 0, pz, 60, 0.12f, 40, 0.45f, 0.44f, 0.42f, 0.8f, 3);
+    tbox(0, 0, pz, 60, 0.12f, 40, S.m_sidewalk, 3);
     for (int row = 0; row < 2; row++)
         for (int i = 0; i < 7; i++) {
             float rough = 0.05f + 0.95f * i / 6.0f;
-            M4 m = m4_mul(m4_translate(v3(-15.0f + i * 5.0f, 1.12f, pz - 4.0f + row * 6.0f)), m4_scale(v3(1, 1, 1)));
+            M4 m = m4_translate(v3(-15.0f + i * 5.0f, 1.12f, pz - 4.0f + row * 6.0f));
             if (row == 0) add(MESH_SPHERE, m, 0.65f, 0.08f, 0.06f, rough, 0.0f, 0);
             else add(MESH_SPHERE, m, 0.95f, 0.72f, 0.38f, rough, 1.0f, 0);
         }
-    for (int i = 0; i < 3; i++) {   /* langs de randen van het plein */
+    for (int i = 0; i < 3; i++) {
         street_lamp(29.0f, pz - 12.0f + i * 12.0f, 1);
         street_lamp(-29.0f, pz - 12.0f + i * 12.0f, -1);
     }
-    /* kisten en een bank voor schaduw en AO */
     box(14, 0.12f, pz + 8, 1.2f, 1.2f, 1.2f, 0.45f, 0.32f, 0.2f, 0.8f, 0);
     box(15.3f, 0.12f, pz + 8.3f, 1.2f, 1.2f, 1.2f, 0.45f, 0.32f, 0.2f, 0.8f, 0);
     box(14.6f, 1.32f, pz + 8.1f, 1.2f, 1.2f, 1.2f, 0.45f, 0.32f, 0.2f, 0.8f, 0);
     box(-14, 0.12f, pz + 9, 4.0f, 0.5f, 1.0f, 0.3f, 0.2f, 0.12f, 0.7f, 0);
     M4 col = m4_mul(m4_translate(v3(20, 0.12f, pz - 8)), m4_scale(v3(0.6f, 12.0f, 0.6f)));
-    add(MESH_CYL, col, 0.7f, 0.7f, 0.68f, 0.6f, 0, 4);
+    add(MESH_CYL, col, 0.5f, 0.5f, 0.5f, 0.6f, 0, S.m_concrete >= 0 ? 100 + S.m_concrete : 4);
 
-    log_msg("testscène: %d+%d+%d+%d objecten, %d lampen", S.ninst[0], S.ninst[1], S.ninst[2], S.ninst[3], S.nlamps);
+    log_msg("testscène: %d gebouwen (%d soorten), %d losse objecten, %d lampen", S.nplace, S.nkinds,
+            S.ninst[0] + S.ninst[1] + S.ninst[2] + S.ninst[3], S.nlamps);
 }
 
 void testscene_start(void) {
     memset(&S, 0, sizeof S);
+    S.m_asphalt = assets_material("asphalt");
+    S.m_sidewalk = assets_material("sidewalk");
+    S.m_concrete = assets_material("concrete");
+    S.m_grass = assets_material("grass");
+    S.m_metal = assets_material("metal_black");
     job_push(&S.jobs, build_job, NULL);
 }
 
@@ -214,7 +264,76 @@ void testscene_upload(void) {
         free(S.inst[i]);
         S.inst[i] = NULL;
     }
+    /* per gebouwsoort: 3 LOD-batches voor het beeld en 2 voor de schaduw (elke frame gevuld) */
+    for (int k = 0; k < S.nkinds; k++) {
+        int mi = assets_find_model(S.kinds[k].name);
+        S.model_of_kind[k] = mi;
+        const AssetModel *am = assets_model(mi);
+        for (int l = 0; l < 3; l++) S.batch_view[k][l] = am && am->mesh[l] >= 0 ? r_batch_dynamic(am->mesh[l], MAX_PLACE, R_PASS_GBUF) : -1;
+        for (int l = 0; l < 2; l++) S.batch_shadow[k][l] = am && am->mesh[l + 1] >= 0 ? r_batch_dynamic(am->mesh[l + 1], MAX_PLACE, R_PASS_SHADOW) : -1;
+    }
+    S.tmp = (RInstance *)calloc((size_t)MAX_PLACE * 5, sizeof(RInstance));
     S.uploaded = 1;
+}
+
+/* ------------------------------------------------------------------ per frame: LOD + culling */
+typedef struct { float a, b, c, d; } Plane;
+
+static void frustum(const M4 *vp, Plane pl[6]) {
+    const float *m = vp->m;
+    for (int i = 0; i < 3; i++)
+        for (int s = 0; s < 2; s++) {
+            float sg = s ? -1.0f : 1.0f;
+            Plane *p = &pl[i * 2 + s];
+            p->a = m[3] + sg * m[i];
+            p->b = m[7] + sg * m[4 + i];
+            p->c = m[11] + sg * m[8 + i];
+            p->d = m[15] + sg * m[12 + i];
+            float l = sqrtf(p->a * p->a + p->b * p->b + p->c * p->c);
+            p->a /= l; p->b /= l; p->c /= l; p->d /= l;
+        }
+}
+
+void testscene_update(const RCamera *cam, float shadow_dist) {
+    if (!S.uploaded) return;
+    M4 vp = m4_mul(cam->proj, cam->view);
+    Plane pl[6];
+    frustum(&vp, pl);
+    for (int k = 0; k < S.nkinds; k++) {
+        const AssetModel *am = assets_model(S.model_of_kind[k]);
+        if (!am) continue;
+        RInstance *lists[5];
+        int cnt[5] = {0};
+        for (int i = 0; i < 5; i++) lists[i] = S.tmp + i * MAX_PLACE;
+        V3 lc = v3scale(v3add(am->bmin, am->bmax), 0.5f);
+        for (int i = 0; i < S.nplace; i++) {
+            Place *p = &S.place[i];
+            if (p->kind != k) continue;
+            V3 c = m4_mulp(p->m, lc);
+            float dist = v3len(v3sub(c, cam->pos)) - am->radius;
+            if (dist < 0) dist = 0;
+            RInstance in;
+            memset(&in, 0, sizeof in);
+            in.model = p->m;
+            in.albedo[0] = in.albedo[1] = in.albedo[2] = 0.5f;
+            in.rough = 0.8f;
+            in.ao = 1.0f;
+            in.seed = (float)(i % 97);
+            int vis = 1;
+            for (int j = 0; j < 6 && vis; j++)
+                if (pl[j].a * c.x + pl[j].b * c.y + pl[j].c * c.z + pl[j].d < -am->radius) vis = 0;
+            if (vis) {
+                int l = dist < 70.0f ? 0 : (dist < 220.0f ? 1 : 2);
+                lists[l][cnt[l]++] = in;
+            }
+            if (dist < shadow_dist) {
+                int l = dist < 90.0f ? 0 : 1;
+                lists[3 + l][cnt[3 + l]++] = in;
+            }
+        }
+        for (int l = 0; l < 3; l++) r_batch_update(S.batch_view[k][l], lists[l], cnt[l]);
+        for (int l = 0; l < 2; l++) r_batch_update(S.batch_shadow[k][l], lists[3 + l], cnt[3 + l]);
+    }
 }
 
 int testscene_lamp_count(void) { return S.nlamps; }
@@ -223,11 +342,8 @@ int testscene_lamp_count(void) { return S.nlamps; }
 typedef struct { V3 sun, sun_col, zen, hor, gnd, fog; float fog_d, night; } Tod;
 
 static const Tod TODS[3] = {
-    /* dag: zon hoog, warm wit, lichte blauwgrijze waas */
     {{0.42f, 0.72f, 0.55f}, {8.5f, 7.9f, 6.9f}, {0.26f, 0.45f, 0.88f}, {0.62f, 0.70f, 0.82f}, {0.30f, 0.28f, 0.25f}, {0.50f, 0.57f, 0.66f}, 0.0020f, 0.0f},
-    /* schemer: lage oranje zon, ramen gaan aan */
     {{-0.85f, 0.10f, 0.30f}, {5.0f, 2.4f, 1.1f}, {0.12f, 0.17f, 0.36f}, {0.95f, 0.52f, 0.30f}, {0.12f, 0.10f, 0.09f}, {0.55f, 0.42f, 0.38f}, 0.0045f, 0.65f},
-    /* nacht: zwak blauw maanlicht, alle lampen aan */
     {{0.30f, 0.60f, -0.50f}, {0.10f, 0.12f, 0.17f}, {0.004f, 0.007f, 0.018f}, {0.025f, 0.030f, 0.045f}, {0.008f, 0.008f, 0.010f}, {0.030f, 0.034f, 0.045f}, 0.0060f, 1.0f},
 };
 
@@ -235,7 +351,6 @@ void testscene_lighting(float tod, RLighting *L) {
     tod = clampf(tod, 0.0f, 2.0f);
     int a = tod >= 1.0f ? 1 : 0;
     float t = tod - (float)a;
-    if (a == 1 && t >= 1.0f) { a = 1; t = 1.0f; }
     const Tod *A = &TODS[a], *B = &TODS[a + 1 > 2 ? 2 : a + 1];
     L->sun_dir = v3norm(v3lerp(A->sun, B->sun, t));
     L->sun_color = v3lerp(A->sun_col, B->sun_col, t);
@@ -250,7 +365,6 @@ void testscene_lighting(float tod, RLighting *L) {
 }
 
 const RPointLight *testscene_lights(float night, int *n) {
-    /* lampen staan alleen aan als het donker genoeg is (overdag: geen kosten) */
     int k = 0;
     if (night > 0.05f) {
         for (int i = 0; i < S.nlamps; i++) {
@@ -260,7 +374,7 @@ const RPointLight *testscene_lights(float night, int *n) {
         }
     } else {
         for (int i = 0; i < S.nlamps; i++)
-            if (S.lamp_kind[i] == 2) S.frame_lights[k++] = S.lamps[i];   /* tunnel altijd aan */
+            if (S.lamp_kind[i] == 2) S.frame_lights[k++] = S.lamps[i];
     }
     *n = k;
     return S.frame_lights;

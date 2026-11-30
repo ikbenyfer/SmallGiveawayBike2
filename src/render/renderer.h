@@ -79,7 +79,16 @@ void r_apply_settings(const RSettings *s);
 const RSettings *r_settings(void);
 
 int  r_mesh_add(const MeshData *md);                       /* uploadt; geeft mesh-id */
-int  r_batch_add(int mesh, const RInstance *inst, int n);  /* statische batch; geeft batch-id */
+enum { R_PASS_GBUF = 1, R_PASS_SHADOW = 2, R_PASS_ALL = 3 };
+int  r_batch_add(int mesh, const RInstance *inst, int n);  /* statische batch (alle passes); geeft batch-id */
+int  r_batch_dynamic(int mesh, int capacity, int pass_mask); /* wordt elk frame gevuld (LOD, culling) */
+void r_batch_update(int batch, const RInstance *inst, int n);
+
+/* Materialen: texture arrays (albedo sRGB, normal, R=AO G=ruwheid B=metaal), allemaal size x size RGBA8. */
+void r_mat_begin(int layers, int size);
+void r_mat_layer(int layer, const unsigned char *albedo, const unsigned char *normal, const unsigned char *orm);
+void r_mat_finish(const float *tile_m, int n, int glass_layer);
+void r_set_detail(const unsigned char *rgba, int size);
 void r_set_lights(const RPointLight *l, int n);
 void r_set_lut(const unsigned char *rgb, int size);        /* size^3 RGB8 */
 

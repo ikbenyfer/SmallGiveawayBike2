@@ -25,18 +25,26 @@ class MB:
 
     def __init__(self):
         self.verts = []
-        self.faces = []      # (indices, materiaal, smooth)
+        self.faces = []      # (indices, materiaal, smooth, uvs of None)
         self.mats = []
+        self.win_id = 0
 
     def mat(self, name):
         if name not in self.mats:
             self.mats.append(name)
         return self.mats.index(name)
 
-    def face(self, pts, mat, smooth=False):
+    def face(self, pts, mat, smooth=False, uvs=None):
         b = len(self.verts)
         self.verts.extend(Vector(p) for p in pts)
-        self.faces.append((list(range(b, b + len(pts))), self.mat(mat), smooth))
+        self.faces.append((list(range(b, b + len(pts))), self.mat(mat), smooth, uvs))
+
+    def window_quad(self, o, u, v):
+        """Ruit: UV 0..1 over het glas, met een eigen geheel getal per raam (voor de nep-kamer)."""
+        o, u, v = Vector(o), Vector(u), Vector(v)
+        k = float(self.win_id * 3 % 4093)
+        self.win_id += 1
+        self.face([o, o + u, o + u + v, o + v], "window", uvs=[(k, 0.0), (k + 1, 0.0), (k + 1, 1.0), (k, 1.0)])
 
     def quad(self, o, u, v, mat):
         """Rechthoek: hoek o, randen u en v (normaal = u x v)."""
@@ -88,17 +96,26 @@ class MB:
         me = bpy.data.meshes.new(name)
         bm = bmesh.new()
         vs = [bm.verts.new(v) for v in self.verts]
-        for idx, m, sm in self.faces:
+        fixed = []   # (vlak, vaste uv's) voor ruiten
+        for idx, m, sm, uvs in self.faces:
             try:
                 f = bm.faces.new([vs[i] for i in idx])
             except ValueError:
                 continue
             f.material_index = m
             f.smooth = sm
+            f.tag = bool(uvs)
+            if uvs:
+                fixed.append((f, uvs))
         bm.normal_update()
-        # UV's in meters: vlakprojectie langs de grootste as van de normaal
+        # UV's in meters: vlakprojectie langs de grootste as van de normaal (ruiten: eigen UV's)
         uv = bm.loops.layers.uv.new("UVMap")
+        for f, uvs in fixed:
+            for l, t in zip(f.loops, uvs):
+                l[uv].uv = t
         for f in bm.faces:
+            if f.tag:
+                continue
             n = f.normal
             ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
             for l in f.loops:
@@ -193,7 +210,7 @@ def window(mb, lod, o, right, out, x0, col_w, y0, cell_h, ww, wh, wall, frame, d
         mb.quad(o + right * lx + up * ty + inward, right * ww, -inward, wall)       # boven
         mb.quad(p00, right * ww, inward, wall)                                      # onder
     # glas (met nep-kamer erachter in de shader)
-    mb.quad(p00 + inward, right * ww, up * wh, "window")
+    mb.window_quad(p00 + inward, right * ww, up * wh)
     if lod == 0:
         fw, fd = 0.06, 0.05
         g = inward + out * fd                                   # kozijn steekt iets voor het glas
@@ -233,7 +250,7 @@ def door(mb, lod, o, right, out, x0, col_w, gh, wall, frame):
         mb.obox(o + right * cx + up * 0.27 + out * 0.15, right, up, out, w / 2 + 0.25, 0.09, 0.15, "concrete")
     mb.quad(o + right * lx + inward, right * w, up * h, "wood")
     if lod == 0:
-        mb.obox(o + right * cx + up * (h * 0.72) + inward + out * 0.01, right, up, out, w * 0.35, h * 0.12, 0.01, "window")
+        mb.obox(o + right * cx + up * (h * 0.72) + inward + out * 0.01, right, up, out, w * 0.35, h * 0.12, 0.01, "glass")
 
 
 def shop(mb, lod, o, right, out, width, gh, wall, rnd):
@@ -256,7 +273,7 @@ def shop(mb, lod, o, right, out, width, gh, wall, rnd):
         mb.quad(o + right * (width - pil) + inward, -inward, up * (gh - top_h), wall)
         mb.quad(o + right * pil + up * (gh - top_h) + inward, right * gw, -inward, wall)
         mb.quad(o + right * pil, right * gw, inward, "concrete")
-    mb.quad(glass_o, right * gw, up * gh2, "window")
+    mb.window_quad(glass_o, right * gw, up * gh2)
     if lod == 0:
         n = max(2, int(gw / 1.6))
         for i in range(n + 1):
@@ -339,7 +356,7 @@ def building(lod, kind, seed):
                     cw = length / cols
                     ww, wh = min(spec["ww"], cw - 0.4), min(spec["wh"], fh - 0.5)
                     p = o + r * (c * cw + (cw - ww) / 2) + Vector((0, 0, gh + f * fh + (fh - wh) * 0.55)) + out * 0.02
-                    mb.quad(p, r * ww, Vector((0, 0, wh)), "window")
+                    mb.window_quad(p, r * ww, Vector((0, 0, wh)))
         roof(mb, 2, spec, w, d, h, rnd)
         return mb
     for i, (o, r, out, length, cols) in enumerate(sides(x0, x1, y0, y1, cols_front, cols_side)):

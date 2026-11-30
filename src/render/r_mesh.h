@@ -2,7 +2,9 @@
 #ifndef SGB_R_MESH_H
 #define SGB_R_MESH_H
 
-typedef struct { float p[3], n[3], uv[2]; } Vtx;
+/* uv in meters (gedeeld door de herhaalmaat van het materiaal), t = tangent (w = teken bitangent),
+ * mat = laag in de materiaal-array (-1 = materiaal/patroon van de instantie, 999 = raam met nep-kamer) */
+typedef struct { float p[3], n[3], uv[2], t[4], mat; } Vtx;
 
 typedef struct {
     Vtx *v;

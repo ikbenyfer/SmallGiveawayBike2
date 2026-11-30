@@ -18,6 +18,8 @@ int md_vertex(MeshData *m, float px, float py, float pz, float nx, float ny, flo
     o->p[0] = px; o->p[1] = py; o->p[2] = pz;
     o->n[0] = nx; o->n[1] = ny; o->n[2] = nz;
     o->uv[0] = u; o->uv[1] = v;
+    o->t[0] = 1; o->t[1] = 0; o->t[2] = 0; o->t[3] = 1;
+    o->mat = -1.0f;
     return m->nv++;
 }
 

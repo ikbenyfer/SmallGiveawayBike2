@@ -2,18 +2,65 @@
 #include "common.glsl"
 in vec3 vWorld;
 in vec3 vNormal;
+in vec4 vTangent;
 in vec2 vUv;
 flat in vec4 vAlbedoRough;
 flat in vec4 vMat;      // metal, emissive, pattern, ao
 flat in vec4 vEmis;     // emissie-kleur, seed
-in vec3 vObj;
+flat in float vLayer;   // materiaal-laag van de vertex (-1 = van de instantie, 999 = raam)
 
 uniform float uNight;
+uniform vec3 uCamPos;
+uniform sampler2DArray uMatA;
+uniform sampler2DArray uMatN;
+uniform sampler2DArray uMatM;
+uniform sampler2D uDetail;
+uniform float uTile[64];
+uniform int uGlassLayer;
+uniform int uHasMats;
 
 layout(location = 0) out vec4 oAlbedo;   // rgb albedo, a = materiaal-AO
 layout(location = 1) out vec2 oNormal;   // octahedral
 layout(location = 2) out vec4 oMat;      // rough, metal, spec, flags
 layout(location = 3) out vec3 oEmis;
+
+// ------------------------------------------------------------------ nep-kamer achter het raam
+// De kijkstraal loopt de kamer in (4 m diep); waar hij muur, vloer, plafond of achterwand raakt,
+// krijgt het raam die kleur. Elke kamer heeft eigen kleuren, meubels, gordijnen en licht.
+vec3 interior(vec2 uv, vec3 V, vec3 T, vec3 B, vec3 N, out float lit) {
+    vec2 room = vec2(1.4, 1.9);              // ongeveer de maat van een raam: de straal wordt per raam geschaald
+    vec2 cell = floor(uv);                   // geheel deel van de UV = welk raam (uit Blender)
+    vec2 f = fract(uv);
+    float h = hash12(cell + 0.37);
+    vec3 d = vec3(dot(V, T), dot(V, B), -dot(V, N));       // de kamer in = +z
+    d.xy /= room;
+    d.z /= 4.0;
+    d.z = max(d.z, 1e-3);
+    d.x = abs(d.x) < 1e-4 ? 1e-4 : d.x;
+    d.y = abs(d.y) < 1e-4 ? 1e-4 : d.y;
+    vec3 q = vec3(f, 0.0);
+    vec3 tx = vec3((d.x > 0.0 ? 1.0 - q.x : -q.x) / d.x, (d.y > 0.0 ? 1.0 - q.y : -q.y) / d.y, (1.0 - q.z) / d.z);
+    float t = min(min(tx.x, tx.y), tx.z);
+    vec3 hit = q + d * t;
+    vec3 wallc = mix(vec3(0.55, 0.48, 0.38), vec3(0.42, 0.47, 0.5), step(0.5, fract(h * 7.3)));
+    vec3 c;
+    if (t == tx.z) {                         // achterwand, met een kast
+        c = wallc * 0.9;
+        float furn = step(abs(hit.x - 0.5 - (h - 0.5) * 0.4), 0.18) * step(0.55, hit.y);
+        c = mix(c, vec3(0.25, 0.17, 0.1), furn);
+    } else if (t == tx.y) {                  // plafond of vloer
+        c = d.y < 0.0 ? vec3(0.75, 0.73, 0.7) : mix(vec3(0.28, 0.18, 0.11), vec3(0.4, 0.38, 0.36), step(0.6, h));  // B wijst omlaag
+    } else {
+        c = wallc;
+    }
+    c *= 0.55 + 0.45 * (1.0 - hit.z);        // dieper = donkerder
+    lit = step(0.55, hash12(cell * 1.7 + 3.1)) * uNight;
+    // gordijnen: aan de zijkanten, bij sommige kamers
+    float cw = 0.15 + 0.25 * fract(h * 13.0);
+    float curtain = step(0.6, h) * step(0.5 - cw, abs(f.x - 0.5));
+    c = mix(c, vec3(0.5, 0.42, 0.36), curtain * 0.85);
+    return c;
+}
 
 void main() {
     vec3 n = normalize(vNormal);
@@ -26,55 +73,64 @@ void main() {
     vec3 emis = vEmis.rgb * (vMat.y < 0.0 ? -vMat.y * 20.0 * uNight : vMat.y);
     int pat = int(vMat.z + 0.5);
     vec3 p = vWorld;
+    vec3 V = normalize(p - uCamPos);
 
-    if (pat == 1) {            // asfalt: korrel, vlekken, lichte reparatieplekken
-        float g = fbm(p.xz * 3.0), big = fbm(p.xz * 0.15 + 7.0);
-        albedo *= 0.75 + 0.35 * g;
-        albedo *= mix(0.8, 1.15, smoothstep(0.35, 0.7, big));
-        rough = clamp(rough - 0.25 * smoothstep(0.55, 0.75, big), 0.05, 1.0);
-    } else if (pat == 3) {     // stoeptegels 0,6 m met voegen
+    int layer = -1;
+    vec2 uv = vUv;
+    vec3 T = normalize(vTangent.xyz - n * dot(vTangent.xyz, n));
+    vec3 B = cross(n, T) * vTangent.w;
+    bool window = vLayer > 900.0;
+    if (vLayer >= 0.0 && !window) {
+        layer = int(vLayer + 0.5);
+    } else if (pat >= 100) {
+        // getextureerde instantie zonder eigen UV's: projectie in wereldmeters langs de grootste as
+        layer = pat - 100;
+        vec3 an = abs(n);
+        if (an.y >= an.x && an.y >= an.z) { uv = vec2(p.x, p.z); T = vec3(1, 0, 0); B = vec3(0, 0, 1); }
+        else if (an.x >= an.z) { uv = vec2(-p.z * sign(n.x), -p.y); T = vec3(0, 0, -sign(n.x)); B = vec3(0, -1, 0); }
+        else { uv = vec2(p.x * sign(n.z), -p.y); T = vec3(sign(n.z), 0, 0); B = vec3(0, -1, 0); }
+    }
+
+    if (window) {
+        float lit;
+        vec3 room = interior(vUv, V, T, B, n, lit);
+        float h = hash12(floor(vUv) + 9.1);
+        // overdag zie je de kamer gedempt door het glas; 's nachts geeft een bewoonde kamer licht
+        albedo = room * 0.22;
+        rough = 0.05;
+        metal = 0.0;
+        ao = 1.0;
+        vec3 warm = mix(vec3(1.0, 0.68, 0.38), vec3(0.72, 0.82, 1.0), step(0.88, h));
+        emis += room * warm * lit * (0.6 + 1.2 * h);
+        if (uHasMats != 0) rough = texture(uMatM, vec3(fract(vUv) * 1.4 / uTile[uGlassLayer], float(uGlassLayer))).g;
+    } else if (layer >= 0 && uHasMats != 0) {
+        vec3 tc = vec3(uv / uTile[layer], float(layer));
+        vec4 A = texture(uMatA, tc);
+        vec3 nm = texture(uMatN, tc).rgb * 2.0 - 1.0;
+        vec3 M = texture(uMatM, tc).rgb;
+        // detail-normal dichtbij (verdwijnt op afstand)
+        float dist = length(p - uCamPos);
+        float df = 1.0 - smoothstep(4.0, 18.0, dist);
+        if (df > 0.0) {
+            vec3 dn = texture(uDetail, uv * 2.3).rgb * 2.0 - 1.0;
+            nm = normalize(vec3(nm.xy + dn.xy * 0.35 * df, nm.z));
+        }
+        albedo = A.rgb * (vLayer >= 0.0 ? vec3(1.0) : albedo * 2.0);   // instanties mogen de kleur tinten
+        n = normalize(T * nm.x + B * nm.y + n * nm.z);
+        ao *= M.r;
+        rough = M.g;
+        metal = M.b;
+    } else if (pat == 3) {     // oude patronen, voor objecten zonder materiaal
         vec2 t = p.xz / 0.6;
         vec2 f = abs(fract(t) - 0.5);
         float joint = smoothstep(0.47, 0.49, max(f.x, f.y));
-        float var = hash12(floor(t) + vEmis.a);
-        albedo *= mix(0.85 + 0.25 * var, 0.45, joint) * (0.9 + 0.2 * vnoise(p.xz * 4.0));
-        rough = mix(rough, 1.0, joint);
-        ao *= mix(1.0, 0.6, joint);
-    } else if (pat == 4) {     // beton
+        albedo *= mix(0.85 + 0.25 * hash12(floor(t) + vEmis.a), 0.45, joint);
+    } else if (pat == 4) {
         albedo *= 0.8 + 0.3 * fbm(p.xz * 1.3 + p.y * 0.7);
-    } else if (pat == 2) {     // gevel: verdiepingen van 3,2 m, ramen om de 2,6 m
-        vec3 an = abs(n);
-        if (an.y < 0.5) {
-            float along = an.x > an.z ? p.z : p.x;
-            vec2 c = vec2(along / 2.6, p.y / 3.2);
-            vec2 cell = floor(c), f = fract(c);
-            bool win = f.x > 0.2 && f.x < 0.8 && f.y > 0.25 && f.y < 0.85 && p.y > 3.0;
-            float h = hash12(cell + vEmis.a * 13.7);
-            albedo *= 0.82 + 0.3 * fbm(vec2(along, p.y) * 1.7);
-            // lichte rand rond het raam (kozijn)
-            float frame = (f.x > 0.17 && f.x < 0.83 && f.y > 0.22 && f.y < 0.88 && p.y > 3.0) && !win ? 1.0 : 0.0;
-            albedo = mix(albedo, vec3(0.55), frame * 0.6);
-            if (p.y < 3.0) albedo *= 0.55;   // plint / winkelpui (echte puien komen in mijlpaal 2)
-            if (win) {
-                albedo = vec3(0.03, 0.035, 0.04);
-                rough = 0.06;
-                metal = 0.0;
-                ao = 1.0;
-                float lit = step(0.58, h) * uNight;
-                vec3 warm = mix(vec3(1.0, 0.68, 0.38), vec3(0.70, 0.80, 1.0), step(0.9, h));
-                // gordijnen / kamerdiepte: ongelijk licht binnen het raam
-                vec2 wf = (f - vec2(0.2, 0.25)) / vec2(0.6, 0.6);
-                float room = 0.55 + 0.45 * smoothstep(0.0, 0.6, wf.y) * (0.6 + 0.4 * vnoise(wf * 3.0 + cell));
-                emis += warm * lit * room * (0.12 + 0.45 * hash12(cell * 1.7 + 3.1));
-                rough = mix(rough, 0.3, lit);
-            }
-        } else {
-            albedo *= 0.7;     // dak
-        }
     }
 
     oAlbedo = vec4(albedo, ao);
     oNormal = oct_encode(n);
-    oMat = vec4(rough, metal, 0.5, 0.0);
+    oMat = vec4(rough, metal, 0.5, window ? 1.0 : 0.0);
     oEmis = emis;
 }
