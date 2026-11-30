@@ -62,6 +62,54 @@ vec3 interior(vec2 uv, vec3 V, vec3 T, vec3 B, vec3 N, out float lit) {
     return c;
 }
 
+// Winkel achter de etalage: 7 m diep, lichte vloer, schappen met producten, lampen aan het plafond.
+vec3 shop_interior(vec2 uv, vec3 V, vec3 T, vec3 B, vec3 N, out float lit) {
+    vec2 room = vec2(6.0, 3.0);
+    vec2 cell = floor(uv);
+    vec2 f = fract(uv);
+    float h = hash12(cell + 4.2);
+    vec3 d = vec3(dot(V, T), dot(V, B), -dot(V, N));
+    d.xy /= room;
+    d.z /= 7.0;
+    d.z = max(d.z, 1e-3);
+    d.x = abs(d.x) < 1e-4 ? 1e-4 : d.x;
+    d.y = abs(d.y) < 1e-4 ? 1e-4 : d.y;
+    vec3 q = vec3(f, 0.0);
+    vec3 tx = vec3((d.x > 0.0 ? 1.0 - q.x : -q.x) / d.x, (d.y > 0.0 ? 1.0 - q.y : -q.y) / d.y, (1.0 - q.z) / d.z);
+    // schappen: verticale vlakken op 1/3 en 2/3 van de diepte (halve hoogte)
+    float t = min(min(tx.x, tx.y), tx.z);
+    vec3 hit = q + d * t;
+    vec3 c;
+    float shelf_t = 1e9;
+    for (int i = 1; i <= 2; i++) {
+        float z = float(i) * 0.3;
+        float ts = (z - q.z) / d.z;
+        vec3 hp = q + d * ts;
+        if (ts > 0.0 && ts < t && hp.y > 0.45 && abs(hp.x - 0.5) < 0.38) { shelf_t = ts; hit = hp; break; }
+    }
+    vec3 accent = 0.5 + 0.5 * cos(6.2831 * (h + vec3(0.0, 0.33, 0.67)));
+    if (shelf_t < 1e8 || t == tx.z) {
+        // producten: rijen gekleurde blokjes
+        vec2 g = vec2(hit.x * 24.0, hit.y * 9.0);
+        float prod = hash12(floor(g) + cell);
+        float rowline = step(0.85, fract(g.y));
+        c = mix(0.35 + 0.6 * vec3(prod, fract(prod * 7.1), fract(prod * 3.3)), vec3(0.7), rowline);
+        if (t == tx.z && shelf_t > 1e8) c = mix(c, accent * 0.8, 0.3);
+    } else if (t == tx.y) {
+        if (d.y > 0.0) {   // vloer: lichte tegels
+            vec2 tl = floor(vec2(hit.x * 10.0, hit.z * 12.0));
+            c = vec3(0.7, 0.68, 0.64) * (0.9 + 0.1 * mod(tl.x + tl.y, 2.0));
+        } else {           // plafond met lichtbalken
+            c = vec3(0.8) + vec3(3.0) * step(0.9, fract(hit.z * 5.0)) * step(abs(hit.x - 0.5), 0.35);
+        }
+    } else {
+        c = mix(vec3(0.82, 0.8, 0.76), accent, 0.25);
+    }
+    c *= 0.65 + 0.35 * (1.0 - hit.z);
+    lit = 1.0;   // winkels zijn verlicht (overdag en 's nachts)
+    return c;
+}
+
 void main() {
     vec3 n = normalize(vNormal);
     if (!gl_FrontFacing) n = -n;
@@ -93,7 +141,8 @@ void main() {
 
     if (window) {
         float lit;
-        vec3 room = interior(vUv, V, T, B, n, lit);
+        bool shop = vUv.y > 1.5;
+        vec3 room = shop ? shop_interior(vUv, V, T, B, n, lit) : interior(vUv, V, T, B, n, lit);
         float h = hash12(floor(vUv) + 9.1);
         // overdag zie je de kamer gedempt door het glas; 's nachts geeft een bewoonde kamer licht
         albedo = room * 0.22;
@@ -101,7 +150,7 @@ void main() {
         metal = 0.0;
         ao = 1.0;
         vec3 warm = mix(vec3(1.0, 0.68, 0.38), vec3(0.72, 0.82, 1.0), step(0.88, h));
-        emis += room * warm * lit * (0.6 + 1.2 * h);
+        emis += shop ? room * vec3(1.0, 0.95, 0.88) * (0.35 + 0.8 * uNight) : room * warm * lit * (0.6 + 1.2 * h);
         if (uHasMats != 0) rough = texture(uMatM, vec3(fract(vUv) * 1.4 / uTile[uGlassLayer], float(uGlassLayer))).g;
     } else if (layer >= 0 && uHasMats != 0) {
         vec3 tc = vec3(uv / uTile[layer], float(layer));

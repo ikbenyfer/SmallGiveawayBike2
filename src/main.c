@@ -120,7 +120,7 @@ static V3 path_at(float t) {
 }
 
 /* ------------------------------------------------------------------ vaste screenshots */
-typedef struct { const char *name; V3 pos, at; float tod; int overlay; } Shot;
+typedef struct { const char *name; V3 pos, at; float tod; int overlay, ssr_off; } Shot;
 static const Shot SHOTS[] = {
     {"01_dag_straat", {2, 1.7f, -125}, {0, 9, 0}, 0.0f, 0},
     {"02_dag_overzicht", {-30, 55, -150}, {5, 5, 40}, 0.0f, 0},
@@ -137,6 +137,9 @@ static const Shot SHOTS[] = {
     {"13_daken", {-70, 110, -60}, {10, 20, 60}, 0.0f, 0},
     {"14_ssr_plassen", {1.5f, 1.6f, -40}, {0, 0.5f, -10}, 0.0f, 0},
     {"15_ssr_nacht", {1.5f, 1.6f, -40}, {0, 0.5f, -10}, 2.0f, 0},
+    {"16_zonder_ssr", {1.5f, 1.6f, -40}, {0, 0.5f, -10}, 0.0f, 0, 1},
+    {"17_etalages", {-3.0f, 1.8f, 60}, {13, 2.0f, 78}, 0.0f, 0},
+    {"18_etalages_nacht", {-3.0f, 1.8f, 60}, {13, 2.0f, 78}, 2.0f, 0},
 };
 
 /* ------------------------------------------------------------------ overlay */
@@ -342,6 +345,13 @@ int main(int argc, char **argv) {
             tod = tod_target = s->tod;
             overlay = s->overlay;
             r_instant_adapt(1);
+            static int base_ssr = -1;
+            if (base_ssr < 0) base_ssr = r_settings()->ssr;
+            if (r_settings()->ssr != (s->ssr_off ? 0 : base_ssr)) {
+                RSettings n = *r_settings();
+                n.ssr = s->ssr_off ? 0 : base_ssr;
+                r_apply_settings(&n);
+            }
         } else if (O.bench_sec > 0) {
             float t = (float)((util_time() - bench_t0) / O.bench_sec);
             V3 p = path_at(t), q = path_at(t + 0.01f);

@@ -39,12 +39,14 @@ class MB:
         self.verts.extend(Vector(p) for p in pts)
         self.faces.append((list(range(b, b + len(pts))), self.mat(mat), smooth, uvs))
 
-    def window_quad(self, o, u, v):
-        """Ruit: UV 0..1 over het glas, met een eigen geheel getal per raam (voor de nep-kamer)."""
+    def window_quad(self, o, u, v, shop=False):
+        """Ruit: UV 0..1 over het glas, met een eigen geheel getal per raam (voor de nep-kamer).
+        Etalages krijgen v = 2..3: daarachter tekent de shader een winkel in plaats van een kamer."""
         o, u, v = Vector(o), Vector(u), Vector(v)
         k = float(self.win_id * 3 % 4093)
         self.win_id += 1
-        self.face([o, o + u, o + u + v, o + v], "window", uvs=[(k, 0.0), (k + 1, 0.0), (k + 1, 1.0), (k, 1.0)])
+        b = 2.0 if shop else 0.0
+        self.face([o, o + u, o + u + v, o + v], "window", uvs=[(k, b), (k + 1, b), (k + 1, b + 1), (k, b + 1)])
 
     def quad(self, o, u, v, mat):
         """Rechthoek: hoek o, randen u en v (normaal = u x v)."""
@@ -273,7 +275,7 @@ def shop(mb, lod, o, right, out, width, gh, wall, rnd):
         mb.quad(o + right * (width - pil) + inward, -inward, up * (gh - top_h), wall)
         mb.quad(o + right * pil + up * (gh - top_h) + inward, right * gw, -inward, wall)
         mb.quad(o + right * pil, right * gw, inward, "concrete")
-    mb.window_quad(glass_o, right * gw, up * gh2)
+    mb.window_quad(glass_o, right * gw, up * gh2, shop=True)
     if lod == 0:
         n = max(2, int(gw / 1.6))
         for i in range(n + 1):
