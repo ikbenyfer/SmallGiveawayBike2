@@ -187,6 +187,50 @@ jobs:
             SmallGiveawayBike2-SteamDeck.tar.gz
             build/deck_compile.log
 
+  launcher:
+    name: Launcher (Windows, SmallGiveawayBikeLauncher.exe)
+    runs-on: windows-latest
+    env:
+      SIGNPATH_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compileren (.NET Framework csc)
+        shell: cmd
+        working-directory: tools/launcher
+        run: |
+          C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe -nologo -codepage:65001 -optimize -target:winexe -win32icon:app.ico -win32manifest:app.manifest -r:System.Web.Extensions.dll -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -resource:logo1.png -resource:logo2.png -resource:bg1.jpg -resource:bg2.jpg -out:SmallGiveawayBikeLauncher.exe Launcher.cs
+          if not exist SmallGiveawayBikeLauncher.exe exit /b 1
+
+      - name: Onondertekende exe als artefact
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-unsigned
+          path: tools/launcher/SmallGiveawayBikeLauncher.exe
+
+      # Ondertekenen via SignPath Foundation (gratis voor open source). Gaat pas aan als het geheim
+      # SIGNPATH_API_TOKEN en de variabele SIGNPATH_ORGANIZATION_ID in de repo staan (zie docs/signpath-aanvraag.md).
+      - name: Ondertekenen (SignPath)
+        if: env.SIGNPATH_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: SmallGiveawayBike2
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: launcher-zip
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Ondertekende exe als artefact
+        if: env.SIGNPATH_TOKEN != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmallGiveawayBikeLauncher-signed
+          path: signed/SmallGiveawayBikeLauncher.exe
+
   shots:
     name: Screenshots (Linux-testbuild, Mesa llvmpipe)
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_tests }}

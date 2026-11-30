@@ -46,3 +46,7 @@ Besturing staat in `LEESMIJ.txt`.
 
 ## Ontwikkelen
 Zie `AGENTS.md` (werkwijze), `docs/` (plan, gameplan, techniek, mijlpalen) en `CREDITS.md` (libraries en licenties).
+
+## Licentie en ondertekening
+- Code: MIT (zie `LICENSE`).
+- Code signing policy: zie [`docs/code-signing-policy.md`](docs/code-signing-policy.md). Free code signing provided by SignPath.io, certificate by SignPath Foundation (zodra de aanvraag is goedgekeurd; zie `docs/signpath-aanvraag.md`).

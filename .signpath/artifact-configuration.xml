@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath: wat er in het GitHub-artefact 'launcher-unsigned' (een zip) ondertekend wordt.
+     Plak dit in SignPath bij Project > Artifact configurations (slug: launcher-zip). -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="SmallGiveawayBikeLauncher.exe">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
