@@ -25,6 +25,7 @@ foreach ($g in $Games) {
     $g.Notes = ""
     $g.Status = "Nog niet gecontroleerd"
     $g.Progress = 0
+    $g.AssetUrl = ""
     New-Item -ItemType Directory -Force $g.Root | Out-Null
 }
 $Sel = $Games[0]
@@ -90,10 +91,14 @@ $notes.BorderStyle = "None"
 $notes.Font = New-Object Drawing.Font("Segoe UI", 9)
 $form.Controls.Add($notes)
 
-$play   = New-Btn "SPELEN" 20 468 300 44 12
+$play   = New-Btn "SPELEN" 20 468 250 44 12
 $play.BackColor = [Drawing.Color]::FromArgb(200, 60, 40)
-$update = New-Btn "Opnieuw zoeken" 330 468 170 44 10
-$open   = New-Btn "Map openen" 510 468 150 44 10
+$update = New-Btn "Updates zoeken" 280 468 140 44 9
+$open   = New-Btn "Map openen" 430 468 110 44 9
+$remove = New-Btn "Verwijderen" 550 468 110 44 9
+$remove.ForeColor = [Drawing.Color]::FromArgb(255, 150, 130)
+$remove.FlatAppearance.BorderSize = 1
+$remove.FlatAppearance.BorderColor = [Drawing.Color]::FromArgb(200, 80, 60)
 
 function Show-Game {
     $g = $script:Sel
@@ -106,9 +111,10 @@ function Show-Game {
     $bar.Value = [Math]::Max(0, [Math]::Min(100, $g.Progress))
     $notes.Text = $g.Notes
     $exe = Get-Exe $g
-    $play.Enabled = [bool]$exe
     $v = Get-Installed $g
-    $play.Text = if ($exe) { "SPELEN  ($v)" } else { "SPELEN" }
+    $play.Text = if ($exe) { "SPELEN  ($v)" } else { "INSTALLEREN" }
+    $play.Enabled = [bool]$exe -or [bool]$g.AssetUrl
+    $remove.Enabled = [bool]$exe
     [Windows.Forms.Application]::DoEvents()
 }
 function Set-Status($g, $t, $p) {
@@ -140,7 +146,7 @@ function Download($g, $url, $dest) {
     } finally { $out.Close(); $in.Close(); $resp.Close() }
 }
 
-function Check-Update($g) {
+function Check-Update($g, $install) {
     $update.Enabled = $false
     try {
         Set-Status $g "Controleren op updates..." 0
@@ -153,6 +159,8 @@ function Check-Update($g) {
         if ($have -eq $rel.tag_name -and (Get-Exe $g)) { Set-Status $g ("Je hebt de nieuwste versie ({0})." -f $have) 100; return }
         $a = $rel.assets | Where-Object { $_.name -like "*Windows*.zip" } | Select-Object -First 1
         if (-not $a) { Set-Status $g ("In release {0} staat geen Windows-zip." -f $rel.tag_name) 0; return }
+        $g.AssetUrl = $a.url
+        if (-not (Get-Exe $g) -and -not $install) { Set-Status $g ("Niet geïnstalleerd - {0} beschikbaar" -f $rel.tag_name) 0; return }
         Set-Status $g ("Nieuwe versie {0} downloaden..." -f $rel.tag_name) 0
         $zip = Join-Path $g.Root "download.zip"
         Download $g $a.url $zip
@@ -180,11 +188,23 @@ $tab1.Add_Click({ $script:Sel = $Games[1]; Show-Game })
 $play.Add_Click({
     $exe = Get-Exe $script:Sel
     if ($exe) { Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName; $form.Close() }
+    else { Check-Update $script:Sel $true }
 })
-$update.Add_Click({ Check-Update $script:Sel })
+$remove.Add_Click({
+    $g = $script:Sel
+    $r = [Windows.Forms.MessageBox]::Show($form, ($g.Title + " verwijderen?`n`nDe spelbestanden gaan van deze pc. Je opslag en instellingen blijven bewaard."), "Verwijderen", "YesNo", "Question", "Button2")
+    if ($r -ne "Yes") { return }
+    try {
+        if (Test-Path $g.GameDir) { Remove-Item -Recurse -Force $g.GameDir }
+        if (Test-Path $g.VerFile) { Remove-Item -Force $g.VerFile }
+        Set-Status $g "Verwijderd" 0
+    } catch { Set-Status $g ("Verwijderen lukte niet (draait het spel nog?): " + $_.Exception.Message) -1 }
+    Show-Game
+})
+$update.Add_Click({ Check-Update $script:Sel $false })
 $open.Add_Click({ Start-Process explorer.exe $script:Sel.Root })
 $form.Add_Shown({
     Show-Game
-    foreach ($g in $Games) { Check-Update $g }
+    foreach ($g in $Games) { Check-Update $g $false }
 })
 [void]$form.ShowDialog()
