@@ -28,5 +28,10 @@ const char *vehicles_type(int id);   /* "car", "motor", "bike" */
 float vehicles_damage(int id);       /* 0..1 */
 void vehicles_hit(int id, V3 world_point, V3 dir, float strength);   /* schade toebrengen (ook voor tests) */
 int  vehicles_count(void);
+void vehicles_teleport(int id, V3 pos, float yaw);
+/* AI rijdt kinematisch over een pad: positie, richting en snelheid worden direct gezet */
+void vehicles_set_ai(int id, V3 pos, float yaw, float speed, int braking);
+void vehicles_set_siren(int id, int on);
+V3   vehicles_velocity(int id);
 
 #endif

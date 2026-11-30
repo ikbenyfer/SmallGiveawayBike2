@@ -33,7 +33,8 @@ static struct {
     GLuint empty_vao;
     GLuint p_gbuf, p_shadow, p_ssao, p_blur, p_sun, p_point, p_lum, p_adapt, p_tonemap, p_blit, p_overlay;
     GLuint p_ssr, p_ssr_comp, p_taa, p_fxaa, p_gbuf_skin, p_shadow_skin, p_glass;
-    float time;
+    float time, clock_ext;
+    int has_clock;
     GLuint p_part, part_vao, part_vbo;
     int npart;
     GLuint t_bones;
@@ -763,6 +764,7 @@ void r_set_lut(const unsigned char *rgb, int size) {
 }
 
 void r_instant_adapt(int on) { R.instant = on; }
+void r_set_clock(float t) { R.clock_ext = t; R.has_clock = 1; }
 void r_debug_readback(int on) { R.readback = on; }
 
 /* ------------------------------------------------------------------ cascades */
@@ -926,6 +928,7 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     glUseProgram(R.p_gbuf);
     um4(R.p_gbuf, "uViewProj", &vp);
     R.time += dt;
+    if (R.has_clock) R.time = R.clock_ext;
     u1f(R.p_gbuf, "uNight", L->night);
     u1f(R.p_gbuf, "uTime", R.time);
     u3v(R.p_gbuf, "uCamPos", cam->pos);

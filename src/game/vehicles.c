@@ -21,6 +21,7 @@ typedef struct {
     int state[NP];                    /* 0 heel, 1 hangt, 2 eraf */
     float hp[NP], hang[NP];
     float smoke_t;
+    int kinematic;                   /* deze frame door de AI gezet: niet nog eens verplaatsen */
 } Veh;
 
 typedef struct {
@@ -401,7 +402,9 @@ void vehicles_update(float dt) {
     for (int i = 0; i < VS.n; i++) {
         Veh *v = &VS.v[i];
         /* uitrollen als niemand rijdt (vehicles_drive zet de snelheid zelf) */
-        v->pos = v3add(v->pos, v3scale(v->vel, dt));
+        if (!v->kinematic) v->pos = v3add(v->pos, v3scale(v->vel, dt));
+        else if (v->engine > 0.3f) v->vel = v3scale(v->vel, 1.0f);
+        v->kinematic = 0;
         float gy = ground_y(v->pos.x, v->pos.z);
         v->pos.y += (gy - v->pos.y) * (1.0f - expf(-dt * 12.0f));
         collide(i, dt);
@@ -586,3 +589,31 @@ float vehicles_speed(int id) { return v3dot(VS.v[id].vel, fwd_of(VS.v[id].yaw));
 const char *vehicles_type(int id) { return M(&VS.v[id])->vtype; }
 float vehicles_damage(int id) { return VS.v[id].damage; }
 int vehicles_count(void) { return VS.n; }
+
+void vehicles_teleport(int id, V3 pos, float yaw) {
+    if (id < 0 || id >= VS.n) return;
+    Veh *v = &VS.v[id];
+    v->pos = pos;
+    v->pos.y = ground_y(pos.x, pos.z);
+    v->yaw = yaw;
+    v->vel = v3(0, 0, 0);
+}
+
+void vehicles_set_ai(int id, V3 pos, float yaw, float speed, int braking) {
+    if (id < 0 || id >= VS.n) return;
+    Veh *v = &VS.v[id];
+    if (v->engine < 0.05f) return;   /* kapot: blijft staan */
+    float dy = yaw - v->yaw;
+    while (dy > SGB_PI) dy -= 2 * SGB_PI;
+    while (dy < -SGB_PI) dy += 2 * SGB_PI;
+    v->steer = clampf(dy * 8.0f, -0.6f, 0.6f);
+    v->pos.x = pos.x;
+    v->pos.z = pos.z;
+    v->yaw = yaw;
+    v->vel = v3scale(fwd_of(yaw), speed);
+    v->brake_on = braking;
+    v->kinematic = 1;
+}
+
+void vehicles_set_siren(int id, int on) { if (id >= 0 && id < VS.n) VS.v[id].siren = on; }
+V3 vehicles_velocity(int id) { return VS.v[id].vel; }

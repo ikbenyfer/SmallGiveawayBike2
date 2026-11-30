@@ -468,7 +468,7 @@ def bark(out):
     albedo = np.stack([tone * 1.0, tone * 0.82, tone * 0.66], -1)
     moss = sstep(0.62, 0.8, fbm(4, 193, 4))
     albedo = albedo * (1 - moss[..., None] * 0.6) + col(50, 70, 30)[None, None, :] * (moss * 0.6)[..., None]
-    save(out, "bark", albedo, ridges * 0.6 + n * 0.3 - cracks * 0.4, 0.9, np.zeros_like(n), 8.0)
+    save(out, "bark", albedo, ridges * 0.6 + n * 0.3 - cracks * 0.4, np.full_like(n, 0.9), np.zeros_like(n), 8.0)
     return 1.2
 
 

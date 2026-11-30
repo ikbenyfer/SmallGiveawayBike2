@@ -22,6 +22,8 @@ typedef struct {
     float skin, hairc, code;
     float shirt[3], pants[3];
     AnimState an;
+    float flee_t, down_t, down_ang;
+    V3 flee_dir;
 } Person;
 
 static struct {
@@ -171,6 +173,32 @@ void people_update(float dt, const PlayerInput *in) {
     /* voetgangers: heen en weer over de stoep */
     for (int i = 1; i < P.n; i++) {
         Person *q = &P.p[i];
+        if (q->down_t > 0) {   /* aangereden: vallen, blijven liggen, opstaan */
+            q->down_t -= dt;
+            float target = q->down_t > 0.8f ? 1.0f : 0.0f;
+            q->down_ang += (target - q->down_ang) * (1.0f - expf(-dt * (target > 0.5f ? 9.0f : 3.0f)));
+            q->an.speed = 0;
+            q->an.fall = q->down_ang;
+            anim_step(&q->an, dt);
+            continue;
+        }
+        if (q->flee_t > 0) {   /* wegrennen van het gevaar */
+            q->flee_t -= dt;
+            V3 np = v3add(q->pos, v3scale(q->flee_dir, 4.5f * dt));
+            if (!testscene_blocked(np.x, np.z, 0.3f)) { q->pos.x = np.x; q->pos.z = np.z; }
+            float wy = atan2f(q->flee_dir.x, q->flee_dir.z);
+            q->yaw = wrap_pi(q->yaw + clampf(wrap_pi(wy - q->yaw), -dt * 8, dt * 8));
+            q->an.speed = 4.5f;
+            q->pos.y = ground_y(q->pos.x, q->pos.z);
+            anim_step(&q->an, dt);
+            if (q->flee_t <= 0) {   /* terug naar de stoep-rij */
+                if (q->along_x) q->lane_x = clampf(q->pos.z, -12.3f, 12.3f); else q->lane_x = clampf(q->pos.x, -12.3f, 12.3f);
+                if (fabsf(q->lane_x) < 9.0f) q->lane_x = q->lane_x < 0 ? -10.5f : 10.5f;
+                if (q->along_x) q->pos.z = q->lane_x; else q->pos.x = q->lane_x;
+                q->an.speed = q->target_speed;
+            }
+            continue;
+        }
         float *t = q->along_x ? &q->pos.x : &q->pos.z;
         *t += q->dir * q->an.speed * dt;
         if ((q->dir > 0 && *t > q->lane_z1) || (q->dir < 0 && *t < q->lane_z0)) q->dir = -q->dir;
@@ -202,6 +230,8 @@ void people_prepare(const RCamera *cam) {
         RInstance in;
         memset(&in, 0, sizeof in);
         in.model = m4_mul(m4_translate(q->pos), m4_rot_y(q->yaw));
+        if (q->down_ang > 0.01f)   /* omvallen: om de voeten naar achteren kantelen */
+            in.model = m4_mul(in.model, m4_trs_q(v3(0, 0, 0), q_axis(v3(1, 0, 0), -q->down_ang * 1.45f), v3(1, 1, 1)));
         in.albedo[0] = q->shirt[0]; in.albedo[1] = q->shirt[1]; in.albedo[2] = q->shirt[2];
         in.rough = q->skin;
         in.metal = q->hairc;
@@ -272,4 +302,33 @@ void people_set_ride(int ride, V3 pos, float yaw, float speed, float lean) {
     pl->an.speed = fabsf(speed);
     pl->vy = 0;
     (void)lean;
+}
+
+int people_vehicle_threat(V3 pos, V3 vel, float half_len) {
+    if (!P.ready) return 0;
+    float sp = v3len(vel);
+    if (sp < 2.0f) return 0;
+    V3 f = v3scale(vel, 1.0f / sp);
+    int hit = 0;
+    for (int i = 1; i < P.n; i++) {
+        Person *q = &P.p[i];
+        if (q->down_t > 0) continue;
+        V3 d = v3sub(q->pos, pos);
+        d.y = 0;
+        float ahead = v3dot(d, f);
+        float side = v3len(v3sub(d, v3scale(f, ahead)));
+        if (fabsf(ahead) < half_len + 0.3f && side < 1.25f && sp > 3.0f) {
+            q->down_t = 4.5f;
+            q->flee_t = 0;
+            hit++;
+            continue;
+        }
+        if (ahead > 0 && ahead < 6.0f + sp * 0.8f && side < 4.0f && q->flee_t <= 0) {
+            /* opzij springen, weg van de rijlijn */
+            V3 r = v3(-f.z, 0, f.x);
+            q->flee_dir = v3dot(d, r) > 0 ? r : v3scale(r, -1);
+            q->flee_t = 2.5f;
+        }
+    }
+    return hit;
 }

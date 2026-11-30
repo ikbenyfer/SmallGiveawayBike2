@@ -24,5 +24,7 @@ V3   people_player_pos(void);
 int  people_count(void);
 /* speler zit op/in een voertuig: positie van de heupen-basis en richting; ride = AnimState.ride (0 = uitstappen) */
 void people_set_ride(int ride, V3 pos, float yaw, float speed, float lean);
+/* een voertuig (positie, snelheid, halve lengte): voetgangers schrikken/rennen weg; geeft het aantal aangereden mensen */
+int  people_vehicle_threat(V3 pos, V3 vel, float half_len);
 
 #endif

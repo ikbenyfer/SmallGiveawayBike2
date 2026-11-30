@@ -416,7 +416,11 @@ void testscene_update(const RCamera *cam, float shadow_dist) {
             in.albedo[0] = in.albedo[1] = in.albedo[2] = 0.5f;
             in.rough = 0.8f;
             in.ao = 1.0f;
-            if (S.kinds[k].kind[0] == 'p' || S.kinds[k].kind[0] == 't') in.pattern = 9.0f;
+            if (S.kinds[k].kind[0] == 'p' || S.kinds[k].kind[0] == 't') {
+                in.pattern = 9.0f;
+                /* verkeerslicht: arm langs x regelt het verkeer langs z (seed 0), arm langs z het verkeer langs x (seed 1) */
+                in.seed = fabsf(p->m.m[8]) > 0.5f ? 0.0f : 1.0f;
+            }
             in.seed = (float)(i % 97);
             int vis = 1;
             for (int j = 0; j < 6 && vis; j++)

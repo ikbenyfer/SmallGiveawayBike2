@@ -23,6 +23,7 @@
 #include "game/camera.h"
 #include "game/people.h"
 #include "game/vehicles.h"
+#include "game/traffic.h"
 #include "anim/anim.h"
 #include "game/testscene.h"
 #include "platform/gl.h"
@@ -385,6 +386,7 @@ int main(int argc, char **argv) {
                         vehicles_spawn(names[(k / 2) % 4 == 2 ? 0 : (k / 2) % 4], v3(side ? 6.6f : -6.6f, 0, z), side ? 0.0f : SGB_PI,
                                        cols[(k + 3) % 8][0] < 0 ? cols[4] : cols[(k + 3) % 8]);
                     }
+                    traffic_init(O.shot ? 18 : 22);
                     /* speler begint naast de Giveaway Bike II */
                     people_place_player(v3(-62.5f, 0.03f, 1.6f), -1.6f, WS_NORMAL, 1);
                 }
@@ -475,6 +477,27 @@ int main(int argc, char **argv) {
         }
         if (O.shot || O.bench_sec > 0 || free_cam || in_veh >= 0) people_update(dt, NULL);
         key_lights = key_siren = 0;
+        {
+            static float clock = 0;
+            clock += dt;
+            V3 pp = in_veh >= 0 ? vehicles_pos(in_veh) : people_player_pos();
+            traffic_update(dt, clock, pp, in_veh);
+            r_set_clock(clock);
+            /* aanrijdingen en botsingen met de politie zijn misdaden */
+            if (in_veh >= 0) {
+                int hits = people_vehicle_threat(vehicles_pos(in_veh), vehicles_velocity(in_veh), 2.3f);
+                if (hits) traffic_crime(hits > 1 ? 2 : 1, pp);
+                static float last_dmg = 0;
+                float dmg = vehicles_damage(in_veh);
+                if (dmg > last_dmg + 0.08f) {
+                    for (int j = 0; j < vehicles_count(); j++)
+                        if (j != in_veh && traffic_is_ai(j) && v3len(v3sub(vehicles_pos(j), pp)) < 7.0f) { traffic_crime(1, pp); break; }
+                }
+                last_dmg = dmg;
+            }
+            for (int j = 0; j < vehicles_count(); j++)   /* ook AI-verkeer laat mensen schrikken */
+                if (j != in_veh && traffic_is_ai(j)) people_vehicle_threat(vehicles_pos(j), vehicles_velocity(j), 2.3f);
+        }
         vehicles_update(dt);
         if (in_veh >= 0) {
             /* speler zit op/in het voertuig */
@@ -517,10 +540,24 @@ int main(int argc, char **argv) {
             ms_max_acc = 0;
         }
         r_debug_readback(overlay);
-        if (overlay) {
-            draw_overlay(win, fps, ms, ms_max, tod, load_s);
-            r_overlay_flush();
+        if (!O.shot || overlay) {
+            /* HUD: sterren (politie) en snelheid */
+            char hud[96];
+            int st = traffic_stars();
+            if (st > 0) {
+                float pr = traffic_escape_progress();
+                snprintf(hud, sizeof hud, "%s%s%s", st > 0 ? "* " : "", st > 1 ? "* " : "", st > 2 ? "*" : "");
+                r_text_panel((float)dw - 190, 14, 176, 54);
+                r_text((float)dw - 180, 20, 4.0f, hud, 255, 220, 60);
+                if (pr > 0.01f) { snprintf(hud, sizeof hud, "uit zicht %3.0f%%", pr * 100); r_text((float)dw - 180, 52, 1.6f, hud, 200, 200, 200); }
+            }
+            if (in_veh >= 0) {
+                snprintf(hud, sizeof hud, "%3.0f km/h", fabsf(vehicles_speed(in_veh)) * 3.6f);
+                r_text((float)dw - 190, (float)dh - 50, 3.0f, hud, 240, 240, 240);
+            }
         }
+        if (overlay) draw_overlay(win, fps, ms, ms_max, tod, load_s);
+        r_overlay_flush();
 
         /* ---------------- screenshots */
         if (O.shot) {
