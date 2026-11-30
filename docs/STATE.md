@@ -39,3 +39,11 @@ LOW 57.3 fps (eis 60: net niet), HIGH 34.8 dag / 31.6 nacht, laden < 3.1 s.
 - Launcher deel 1 + 2: `tools/launcher/` (installeert naar %LOCALAPPDATA%\SmallGiveawayBikeLauncher).
 - Gemeten v0.2.0: LOW 42.1, HIGH 25.7 dag / 23.8 nacht. Prestaties moeten omhoog (eis LOW 60).
 - Nog: voetgangers in de nieuwe wijken, missies in de nieuwe wijken, brug, Steam Deck echt testen.
+
+## Stand 30-11 nacht (v0.3.0)
+- REAL NL (`src/nl/`): data-code uit deel 1 (json, tegelformaat, 3D BAG/PDOK), nieuw: streaming-thread, bouwen met
+  materialen (baksteen naar bouwjaar, ramen 999), botsing (nl_blocked via testscene_blocked bij x > 10000), kaarten.
+  Wereld ligt rond (20000, 20000). Missies uit in REAL NL. Pakket `assets/nl_hb.pak` (2 MB) uit deel 1.
+- TAA/motion blur: vlag in G-buffer RT2.b (1 = bewegend: mens/voertuig).
+- Gemeten v0.3.0: LOW 44.3, HIGH 25.2 dag / 22.9 nacht (in de stad).
+- Nog: REAL NL echte dakvlakken (LoD 2.2), voetgangers/verkeer in REAL NL, prestaties.
