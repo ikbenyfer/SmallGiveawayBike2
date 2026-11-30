@@ -37,10 +37,19 @@ jobs:
           mkdir -p blender && tar xf blender.tar.xz -C blender --strip-components=1
           rm blender.tar.xz
 
+      - name: Gegenereerde assets uit de cache (alleen opnieuw bouwen als een generator verandert)
+        id: dcache
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: data-v1-${{ hashFiles('tools/texgen/**', 'tools/blender/**') }}
+
       - name: Textures maken
+        if: steps.dcache.outputs.cache-hit != 'true'
         run: python3 tools/texgen/texgen.py data/textures --size 1024
 
       - name: Modellen maken in Blender
+        if: steps.dcache.outputs.cache-hit != 'true'
         run: |
           blender/blender -b --factory-startup -P tools/blender/buildings.py -- data/models
           blender/blender -b --factory-startup -P tools/blender/humans.py -- data/models 2>&1 | grep -v '^INFO\|| INFO' | tail -60
@@ -61,6 +70,7 @@ jobs:
         with:
           name: previews
           path: data/previews/
+          if-no-files-found: ignore
 
   windows:
     name: Windows-versie (x64, MinGW, SDL2)
