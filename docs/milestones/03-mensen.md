@@ -1,7 +1,7 @@
 # Milestone 03: Mensen (v0.0.3)
 
 ## Status
-in-progress
+eerste versie in v0.0.4 (30-11-2026); gezichten en kapsels moeten nog beter
 
 ## Objective
 Mensen die er als mensen uitzien (GTA IV-niveau als doel), als één doorlopend geskind lichaam met skelet, plus de speler met third- en first-person-camera en voetgangers op de stoep.

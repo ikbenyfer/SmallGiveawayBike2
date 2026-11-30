@@ -1,7 +1,7 @@
 # Milestone 04: Voertuigen met crashschade (v0.0.4)
 
 ## Status
-in-progress
+eerste versie in v0.0.4 (30-11-2026)
 
 ## Objective
 Eigen voertuigen op hoog niveau: auto's met losse panelen, interieur achter doorzichtig glas, echte lichten en schade die je ziet (deuken, krassen, barstende en brekende ruiten, loshangende en afvallende panelen, rook en vuur), plus motor en fietsen. Arcade-rijgevoel met gewicht, overhellen, remmen en driften.
