@@ -127,10 +127,11 @@ def car_profile(spec, u):
     hood, r0, r1, deck = spec["hood"], spec["roof0"], spec["roof1"], spec["deck"]
     belt = spec["belt"] * H
     fast = spec["extra"] == "sport"
-    if u < 0.04:                                    # afgeronde neus
-        top = belt - 0.07 + 0.065 * math.sin(u / 0.04 * math.pi / 2)
-    elif u < hood:                                  # motorkap, licht oplopend
-        top = belt - 0.005 + 0.05 * sm((u - 0.04) / (hood - 0.04))
+    if u < 0.05:                                    # afgeronde neus
+        top = belt - 0.2 + 0.09 * math.sin(u / 0.05 * math.pi / 2)
+    elif u < hood:                                  # motorkap: loopt naar voren af
+        h = (u - 0.05) / (hood - 0.05)
+        top = belt - 0.11 + 0.15 * (1 - (1 - h) ** 1.8)
     elif u < r0:                                    # voorruit (schuin, iets bol)
         t = (u - hood) / (r0 - hood)
         top = belt + 0.045 + (H - belt - 0.045) * (1 - (1 - t) ** 1.7)
@@ -264,8 +265,9 @@ def build_car(name, spec):
         ring = [g[0] for g in grid[i]]
         cen = sum(ring, Vector()) / len(ring)
         for k in range(NV):
-            pmb(nm).face([cen, ring[k + 1], ring[k]] if i == 0 else [cen, ring[k], ring[k + 1]], "carpaint")
-    bot_f, belt_f, top_f, hw_f = car_profile(spec, 0.02)
+            pmb(nm).face([cen, ring[k + 1], ring[k]] if i == 0 else [cen, ring[k], ring[k + 1]], "carpaint", smooth=False)
+    bot_f, belt_f0, top_f, hw_f = car_profile(spec, 0.02)
+    belt_f = top_f - 0.02                     # lampen net onder de neusrand
     yf = -L / 2
     # koplampen (lenzen), grille, mistlampen, kenteken
     for sx in (-1, 1):
@@ -330,16 +332,16 @@ def build_car(name, spec):
         pmb("SHELL").box((0, ym, roof_z + 0.13), (0.75, 0.26, 0.2), "light_taxi")
     if spec["extra"] == "police":
         lb = pmb("SHELL")
-        lb.box((0, ym, roof_z + 0.03), (1.25, 0.3, 0.06), "plastic_black")
-        lb.box((-0.33, ym, roof_z + 0.1), (0.55, 0.26, 0.09), "light_red")
-        lb.box((0.33, ym, roof_z + 0.1), (0.55, 0.26, 0.09), "light_blue")
+        lb.box((0, ym, roof_z + 0.01), (1.25, 0.3, 0.06), "plastic_black")
+        lb.box((-0.33, ym, roof_z + 0.08), (0.55, 0.26, 0.09), "light_red")
+        lb.box((0.33, ym, roof_z + 0.08), (0.55, 0.26, 0.09), "light_blue")
         pmb("BUMPER_F").box((0, yf - 0.1, spec["gc"] + 0.35), (1.0, 0.06, 0.3), "plastic_black")   # pushbar
     if spec["extra"] == "sport":
         sp = pmb("TRUNK")
         dz = car_profile(spec, 0.95)[2]
-        sp.box((0, L / 2 - 0.2, dz + 0.2), (1.5, 0.26, 0.025), "plastic_black")
+        sp.box((0, L / 2 - 0.22, dz + 0.17), (1.5, 0.26, 0.025), "plastic_black")
         for sx in (-0.5, 0.5):
-            sp.box((sx, L / 2 - 0.18, dz + 0.1), (0.035, 0.14, 0.2), "plastic_black")
+            sp.box((sx, L / 2 - 0.2, dz + 0.08), (0.035, 0.14, 0.17), "plastic_black")
         for sx in (-1, 1):   # luchtinlaat in de zijkant
             pmb("SHELL").box((sx * (car_profile(spec, ru - 0.12)[3] + 0.0), -L / 2 + (ru - 0.12) * L, 0.55), (0.03, 0.3, 0.12), "plastic_black")
     objs = {}
