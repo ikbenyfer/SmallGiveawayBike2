@@ -4,6 +4,7 @@ in vec3 vWorld;
 in vec3 vNormal;
 in vec4 vTangent;
 in vec2 vUv;
+in vec2 vUv1;
 flat in vec4 vAlbedoRough;
 flat in vec4 vMat;      // metal, emissive, pattern, ao
 flat in vec4 vEmis;     // emissie-kleur, seed
@@ -18,6 +19,8 @@ uniform sampler2D uDetail;
 uniform float uTile[64];
 uniform int uGlassLayer;
 uniform int uHasMats;
+uniform int uHairLayer;
+uniform ivec4 uClothLayers;   // huid, katoen, denim, leer
 
 layout(location = 0) out vec4 oAlbedo;   // rgb albedo, a = materiaal-AO
 layout(location = 1) out vec2 oNormal;   // octahedral
@@ -110,6 +113,25 @@ vec3 shop_interior(vec2 uv, vec3 V, vec3 T, vec3 B, vec3 N, out float lit) {
     return c;
 }
 
+// ------------------------------------------------------------------ mensen
+// Instantie (patroon 7): albedo = kleur shirt, rough = huidtint (0 licht .. 1 donker), metal = haarkleur,
+// emissive = kledingcode (shirt + 3 x broek + 9 x oogkleur + 36 x stoppels), emis_color = kleur broek, seed = bot-rij.
+vec3 skin_tone(float t) {
+    vec3 a = vec3(0.92, 0.72, 0.62), b = vec3(0.68, 0.47, 0.35), c = vec3(0.32, 0.20, 0.14);
+    return t < 0.5 ? mix(a, b, t * 2.0) : mix(b, c, t * 2.0 - 1.0);
+}
+vec3 hair_color(float t) {
+    vec3 pal[6] = vec3[](vec3(0.022, 0.019, 0.017), vec3(0.07, 0.043, 0.027), vec3(0.17, 0.10, 0.055),
+                         vec3(0.52, 0.40, 0.24), vec3(0.33, 0.12, 0.05), vec3(0.42, 0.41, 0.40));
+    return pal[int(clamp(t, 0.0, 0.999) * 6.0)];
+}
+vec4 tex_layer(int layer, vec2 uv, out vec3 nm, out vec3 orm) {
+    vec3 tc = vec3(uv / uTile[layer], float(layer));
+    nm = texture(uMatN, tc).rgb * 2.0 - 1.0;
+    orm = texture(uMatM, tc).rgb;
+    return texture(uMatA, tc);
+}
+
 void main() {
     vec3 n = normalize(vNormal);
     if (!gl_FrontFacing) n = -n;
@@ -139,7 +161,102 @@ void main() {
         else { uv = vec2(p.x * sign(n.z), -p.y); T = vec3(sign(n.z), 0, 0); B = vec3(0, -1, 0); }
     }
 
-    if (window) {
+    bool human = pat == 7;
+    float skinflag = 0.0;
+    if (human && uHasMats != 0) {
+        emis = vec3(0.0);
+        float code = vMat.y;
+        int shirt = int(mod(code, 3.0));
+        int pants = int(mod(floor(code / 3.0), 3.0));
+        int eyec = int(mod(floor(code / 9.0), 4.0));
+        bool stubble = code >= 36.0;
+        vec3 nm = vec3(0.0, 0.0, 1.0), orm = vec3(1.0, 0.6, 0.0);
+        if (vLayer > 996.5 && vLayer < 997.5) {
+            // oog: oogwit, iris met strepen, pupil, natte glans
+            vec2 e = vec2(vUv1.x - 20.0, vUv1.y);
+            float r = length(e);
+            vec3 irisc = eyec == 0 ? vec3(0.18, 0.10, 0.05) : eyec == 1 ? vec3(0.08, 0.16, 0.30) : eyec == 2 ? vec3(0.16, 0.20, 0.10) : vec3(0.05, 0.03, 0.02);
+            float streak = 0.75 + 0.25 * sin(atan(e.y, e.x) * 23.0);
+            albedo = r < 0.16 ? vec3(0.01) : r < 0.40 ? irisc * streak * (0.7 + 0.6 * r) : mix(vec3(0.78, 0.74, 0.72), vec3(0.75, 0.5, 0.48), smoothstep(0.7, 1.0, r));
+            if (r > 1.5) albedo = vec3(0.6);
+            rough = 0.06;
+            metal = 0.0;
+            ao = 1.0;
+        } else if (vLayer > 997.5 && vLayer < 998.5) {
+            // lichaam: zone kiest huid of kleding
+            int zone = 0;   // 0 huid, 1 shirt, 2 broek, 3 schoenen
+            bool face = vUv1.x > 9.5 && vUv1.x < 19.0;
+            if (face) zone = 0;
+            else if (vUv1.x >= 0.0) {                                  // arm
+                float sleeve = shirt == 0 ? -1.0 : shirt == 1 ? 0.36 : 0.96;
+                zone = vUv1.x < sleeve ? 1 : 0;
+            } else if (vUv1.y >= 0.0) {                                // been
+                float leg = pants == 0 ? 0.42 : 0.86;
+                zone = vUv1.y > 0.87 ? 3 : (vUv1.y < leg ? 2 : 0);
+            } else {                                                   // romp: shirt boven de riem
+                float zn = -vUv1.y - 1.0;
+                zone = zn < 0.585 ? 2 : (zn > 0.825 ? 0 : 1);
+                if (shirt == 0 && zn > 0.79) zone = 0;
+            }
+            vec3 tone = skin_tone(vAlbedoRough.a);
+            if (zone == 0) {
+                vec4 A = tex_layer(uClothLayers.x, vUv, nm, orm);
+                albedo = A.rgb * tone * 1.28;
+                rough = orm.g;
+                skinflag = 1.0;
+                if (face) {
+                    vec2 f = vec2(vUv1.x - 10.0, vUv1.y);
+                    float ax = abs(f.x);
+                    // wenkbrauwen
+                    float brow = smoothstep(0.012, 0.0, abs(f.y - (0.205 - 3.0 * (ax - 0.095) * (ax - 0.095)))) * step(0.04, ax) * step(ax, 0.16);
+                    albedo = mix(albedo, hair_color(vMat.x) * 0.8, brow * 0.85);
+                    // lippen en mondlijn
+                    float lips = smoothstep(0.08, 0.05, ax) * smoothstep(0.31, 0.29, -f.y) * smoothstep(0.18, 0.2, -f.y);
+                    albedo = mix(albedo, albedo * vec3(0.95, 0.62, 0.6), lips * 0.8);
+                    albedo *= 1.0 - 0.5 * smoothstep(0.007, 0.0, abs(-f.y - 0.245)) * step(ax, 0.07);
+                    rough = mix(rough, 0.35, lips);
+                    // stoppels
+                    if (stubble) {
+                        float beard = smoothstep(-0.12, -0.2, f.y) * smoothstep(0.38, 0.28, ax) * (1.0 - lips);
+                        albedo = mix(albedo, albedo * vec3(0.55, 0.55, 0.6), beard * 0.55 * (0.7 + 0.3 * hash12(floor(vWorld.xz * 300.0))));
+                    }
+                    // blos op de wangen
+                    albedo = mix(albedo, albedo * vec3(1.05, 0.88, 0.86), smoothstep(0.12, 0.0, length(vec2(ax - 0.17, f.y + 0.04))) * 0.6);
+                }
+            } else if (zone == 1) {
+                vec4 A = tex_layer(uClothLayers.y, vUv, nm, orm);
+                albedo = A.rgb * vAlbedoRough.rgb * 1.3;
+                rough = orm.g;
+            } else if (zone == 2) {
+                bool jeans = pants != 2;
+                vec4 A = tex_layer(jeans ? uClothLayers.z : uClothLayers.y, vUv, nm, orm);
+                albedo = jeans ? A.rgb * mix(vec3(1.0), vEmis.rgb * 1.6, 0.35) : A.rgb * vEmis.rgb * 1.3;
+                rough = orm.g;
+            } else {
+                vec4 A = tex_layer(uClothLayers.w, vUv, nm, orm);
+                albedo = A.rgb * (eyec < 2 ? vec3(0.08, 0.06, 0.05) : vec3(0.35, 0.22, 0.12));
+                rough = orm.g;
+            }
+            n = normalize(T * nm.x + B * nm.y + n * nm.z);
+            ao = orm.r;
+            metal = 0.0;
+        } else if (uHairLayer >= 0) {
+            // haar: kap (dekkend) of kaarten (alpha)
+            vec3 hc = hair_color(vMat.x);
+            if (vUv1.x > 30.5) {
+                vec4 A = tex_layer(uHairLayer, vUv, nm, orm);
+                if (A.a < 0.45) discard;
+                albedo = A.rgb * hc * 1.6;
+                rough = 0.42;
+                n = normalize(T * nm.x * 0.5 + B * nm.y * 0.5 + n);
+            } else {
+                albedo = hc * (0.8 + 0.3 * fbm(vUv * 40.0 + vWorld.xz * 30.0));
+                rough = 0.5;
+            }
+            metal = 0.0;
+            ao = 0.85;
+        }
+    } else if (window) {
         float lit;
         bool shop = vUv.y < -0.5;   // Blender v 2..3 wordt in glTF -2..-1 (v -> 1 - v)
         vec3 room = shop ? shop_interior(vUv, V, T, B, n, lit) : interior(vUv, V, T, B, n, lit);
@@ -152,7 +269,7 @@ void main() {
         vec3 warm = mix(vec3(1.0, 0.68, 0.38), vec3(0.72, 0.82, 1.0), step(0.88, h));
         emis += shop ? min(room, vec3(1.0)) * vec3(1.0, 0.93, 0.84) * (0.03 + 0.06 * uNight) : room * warm * lit * (0.6 + 1.2 * h);
         if (uHasMats != 0) rough = texture(uMatM, vec3(fract(vUv) * 1.4 / uTile[uGlassLayer], float(uGlassLayer))).g;
-    } else if (layer >= 0 && uHasMats != 0) {
+    } else if (!human && layer >= 0 && uHasMats != 0) {
         vec3 tc = vec3(uv / uTile[layer], float(layer));
         vec4 A = texture(uMatA, tc);
         vec3 nm = texture(uMatN, tc).rgb * 2.0 - 1.0;
@@ -180,6 +297,6 @@ void main() {
 
     oAlbedo = vec4(albedo, ao);
     oNormal = oct_encode(n);
-    oMat = vec4(rough, metal, 0.5, window ? 1.0 : 0.0);
+    oMat = vec4(rough, metal, 0.5, window ? 1.0 : (skinflag > 0.5 ? 0.5 : 0.0));
     oEmis = emis;
 }

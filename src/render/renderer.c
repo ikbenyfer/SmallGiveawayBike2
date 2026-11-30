@@ -16,13 +16,13 @@
 #define GL_TEXTURE_FREE_MEMORY_ATI 0x87FC
 #define GL_GPU_MEM_INFO_CURRENT_AVAILABLE_NVX 0x9049
 
-#define MAX_MESH 64
-#define MAX_BATCH 256
+#define MAX_MESH 512
+#define MAX_BATCH 640
 #define MAX_LIGHTS 1024
 #define LUM_SIZE 128
 #define OV_MAX_VERTS 60000
 
-typedef struct { GLuint vao, vbo, ibo; int count; } GMesh;
+typedef struct { GLuint vao, vbo, ibo; int count, skinned; } GMesh;
 typedef struct { int mesh; GLuint vao, ibuf; int n, cap, mask; } GBatch;
 typedef struct { GLuint id; double bytes; } TrackedTex;
 typedef struct { float x, y; unsigned char c[4]; } OvVtx;
@@ -32,7 +32,9 @@ static struct {
     int win_w, win_h, w, h, aw, ah;
     GLuint empty_vao;
     GLuint p_gbuf, p_shadow, p_ssao, p_blur, p_sun, p_point, p_lum, p_adapt, p_tonemap, p_blit, p_overlay;
-    GLuint p_ssr, p_ssr_comp, p_taa, p_fxaa;
+    GLuint p_ssr, p_ssr_comp, p_taa, p_fxaa, p_gbuf_skin, p_shadow_skin;
+    GLuint t_bones;
+    int bone_rows;
     GLuint fb_ssr, t_ssr, fb_taa[2], t_taa[2], fb_ldr, t_ldr;
     int taa_idx, taa_reset, ldr_w, ldr_h;
     M4 prev_vp;
@@ -59,7 +61,8 @@ static struct {
     int nbatch;
 
     GLuint t_mat_a, t_mat_n, t_mat_m, t_detail, t_dummy_arr;
-    int mat_layers, mat_size, glass_layer, aniso;
+    int mat_layers, mat_size, glass_layer, aniso, hair_layer;
+    int cloth_layers[4];
     float mat_tile[64];
 
     int light_mesh;
@@ -385,6 +388,8 @@ int r_init(const RSettings *s, int win_w, int win_h) {
         {&R.p_ssr_comp, "fullscreen.vert", "ssr_comp.frag"},
         {&R.p_taa, "fullscreen.vert", "taa.frag"},
         {&R.p_fxaa, "fullscreen.vert", "fxaa.frag"},
+        {&R.p_gbuf_skin, "gbuffer_skin.vert", "gbuffer.frag"},
+        {&R.p_shadow_skin, "shadow_skin.vert", "shadow.frag"},
     };
     int ok = 1;
     for (size_t i = 0; i < sizeof progs / sizeof progs[0]; i++) {
@@ -516,6 +521,12 @@ static void mesh_attribs(void) {
     glVertexAttribPointer(10, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)32);
     glEnableVertexAttribArray(11);
     glVertexAttribPointer(11, 1, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)48);
+    glEnableVertexAttribArray(12);
+    glVertexAttribPointer(12, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)52);
+    glEnableVertexAttribArray(13);
+    glVertexAttribPointer(13, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)60);
+    glEnableVertexAttribArray(14);
+    glVertexAttribPointer(14, 4, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)76);
 }
 
 int r_mesh_add(const MeshData *md) {
@@ -532,6 +543,7 @@ int r_mesh_add(const MeshData *md) {
     mesh_attribs();
     glBindVertexArray(0);
     m->count = md->ni;
+    m->skinned = 0;
     R.vram_static += sizeof(Vtx) * (double)md->nv + sizeof(unsigned) * (double)md->ni;
     return R.nmesh++;
 }
@@ -562,6 +574,26 @@ static int batch_new(int mesh, const RInstance *inst, int n, int cap, int mask, 
     glBindVertexArray(0);
     R.vram_static += sizeof(RInstance) * (double)n;
     return R.nbatch++;
+}
+
+void r_mesh_set_skinned(int mesh) { if (mesh >= 0 && mesh < R.nmesh) R.mesh[mesh].skinned = 1; }
+
+#define BONE_TEX_W (R_MAX_BONES * 3)
+#define BONE_TEX_H R_MAX_CHARS
+void r_set_bones(const float *rows, int nrows) {
+    if (!R.t_bones) {
+        glGenTextures(1, &R.t_bones);
+        glBindTexture(GL_TEXTURE_2D, R.t_bones);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, BONE_TEX_W, BONE_TEX_H, 0, GL_RGBA, GL_FLOAT, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        R.vram_static += (double)BONE_TEX_W * BONE_TEX_H * 16;
+    }
+    if (nrows <= 0) return;
+    if (nrows > BONE_TEX_H) nrows = BONE_TEX_H;
+    glBindTexture(GL_TEXTURE_2D, R.t_bones);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, BONE_TEX_W, nrows, GL_RGBA, GL_FLOAT, rows);
+    R.bone_rows = nrows;
 }
 
 int r_batch_add(int mesh, const RInstance *inst, int n) {
@@ -634,6 +666,11 @@ void r_mat_layer(int layer, const unsigned char *a, const unsigned char *n, cons
         glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, R.mat_size, R.mat_size, 1, GL_RGBA, GL_UNSIGNED_BYTE, src[i]);
     }
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+}
+
+void r_mat_special(int hair, int skin, int cotton, int denim, int leather) {
+    R.hair_layer = hair;
+    R.cloth_layers[0] = skin; R.cloth_layers[1] = cotton; R.cloth_layers[2] = denim; R.cloth_layers[3] = leather;
 }
 
 void r_mat_finish(const float *tiles, int n, int glass_layer) {
@@ -737,15 +774,27 @@ static void compute_cascades(const RCamera *cam, V3 sun) {
 }
 
 /* ------------------------------------------------------------------ tekenen */
-static void draw_batches(int mask) {
+static void draw_batches_k(int mask, int skinned) {
     for (int i = 0; i < R.nbatch; i++) {
         GBatch *b = &R.batch[i];
-        if (!(b->mask & mask) || b->n <= 0) continue;
+        if (!(b->mask & mask) || b->n <= 0 || R.mesh[b->mesh].skinned != skinned) continue;
         glBindVertexArray(b->vao);
         glDrawElementsInstanced(GL_TRIANGLES, R.mesh[b->mesh].count, GL_UNSIGNED_INT, (void *)0, b->n);
         R.stats.draw_calls++;
         R.stats.triangles += R.mesh[b->mesh].count / 3 * b->n;
     }
+}
+
+static void draw_batches(int mask) { draw_batches_k(mask, 0); }
+
+/* geskinde batches met hun eigen programma (bot-matrices uit de texture op unit 5) */
+static void draw_skinned(int mask, GLuint prog, const M4 *vp) {
+    if (!R.t_bones || R.bone_rows <= 0) return;
+    glUseProgram(prog);
+    um4(prog, "uViewProj", vp);
+    bind_tex(5, GL_TEXTURE_2D, R.t_bones);
+    u1i(prog, "uBones", 5);
+    draw_batches_k(mask, 1);
 }
 
 static void fullscreen(void) {
@@ -808,8 +857,10 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
             R.cascade_depth[c] = R.nc_depth[c];
             glBindFramebuffer(GL_FRAMEBUFFER, R.fb_shadow[c]);
             glClear(GL_DEPTH_BUFFER_BIT);
+            glUseProgram(R.p_shadow);
             um4(R.p_shadow, "uViewProj", &R.cascade_vp[c]);
             draw_batches(R_PASS_SHADOW);
+            draw_skinned(R_PASS_SHADOW, R.p_shadow_skin, &R.cascade_vp[c]);
         }
     } else {
         for (int c = 0; c < R.set.shadow_cascades; c++) {
@@ -837,6 +888,8 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     u1i(R.p_gbuf, "uDetail", 3);
     u1i(R.p_gbuf, "uGlassLayer", R.glass_layer);
     u1i(R.p_gbuf, "uHasMats", R.t_mat_a != 0);
+    u1i(R.p_gbuf, "uHairLayer", R.hair_layer);
+    glUniform4iv(U(R.p_gbuf, "uClothLayers"), 1, R.cloth_layers);
     glUniform1fv(U(R.p_gbuf, "uTile"), 64, R.mat_tile);
     if (R.t_mat_a) {
         bind_tex(0, GL_TEXTURE_2D_ARRAY, R.t_mat_a);
@@ -849,6 +902,20 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     }
     bind_tex(3, GL_TEXTURE_2D, R.t_detail);
     draw_batches(R_PASS_GBUF);
+    if (R.t_bones && R.bone_rows > 0) {
+        /* zelfde fragment-shader: dezelfde uniforms zetten voor het skin-programma */
+        GLuint ps = R.p_gbuf_skin;
+        glUseProgram(ps);
+        u1f(ps, "uNight", L->night);
+        u3v(ps, "uCamPos", cam->pos);
+        u1i(ps, "uMatA", 0); u1i(ps, "uMatN", 1); u1i(ps, "uMatM", 2); u1i(ps, "uDetail", 3);
+        u1i(ps, "uGlassLayer", R.glass_layer);
+        u1i(ps, "uHasMats", R.t_mat_a != 0);
+        u1i(ps, "uHairLayer", R.hair_layer);
+        glUniform4iv(U(ps, "uClothLayers"), 1, R.cloth_layers);
+        glUniform1fv(U(ps, "uTile"), 64, R.mat_tile);
+        draw_skinned(R_PASS_GBUF, ps, &vp);
+    }
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDepthMask(GL_FALSE);

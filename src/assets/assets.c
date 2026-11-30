@@ -23,6 +23,9 @@ typedef struct {
 typedef struct {
     char name[48];
     MeshData md[3];
+    MeshData hair[ASSET_HAIRS];
+    AssetSkel *skel;
+    int human;
     int ok, uploaded;
 } ModelJob;
 
@@ -139,21 +142,26 @@ static void add_tangents(MeshData *md, int v0) {
     free(acc);
 }
 
-static int read_mesh(cgltf_mesh *mesh, const float *world, MeshData *md) {
+static int read_mesh(cgltf_mesh *mesh, const float *world, MeshData *md, int skinned) {
     for (cgltf_size pi = 0; pi < mesh->primitives_count; pi++) {
         cgltf_primitive *pr = &mesh->primitives[pi];
         if (pr->type != cgltf_primitive_type_triangles) continue;
-        cgltf_accessor *pos = NULL, *nrm = NULL, *tc = NULL;
+        cgltf_accessor *pos = NULL, *nrm = NULL, *tc = NULL, *tc1 = NULL, *jn = NULL, *wt = NULL;
         for (cgltf_size ai = 0; ai < pr->attributes_count; ai++) {
             cgltf_attribute *at = &pr->attributes[ai];
             if (at->type == cgltf_attribute_type_position) pos = at->data;
             else if (at->type == cgltf_attribute_type_normal) nrm = at->data;
             else if (at->type == cgltf_attribute_type_texcoord && at->index == 0) tc = at->data;
+            else if (at->type == cgltf_attribute_type_texcoord && at->index == 1) tc1 = at->data;
+            else if (at->type == cgltf_attribute_type_joints && at->index == 0) jn = at->data;
+            else if (at->type == cgltf_attribute_type_weights && at->index == 0) wt = at->data;
         }
         if (!pos) continue;
         float layer = -1.0f;
         if (pr->material && pr->material->name) {
             if (strcmp(pr->material->name, "window") == 0) layer = 999.0f;
+            else if (strcmp(pr->material->name, "body") == 0) layer = 998.0f;
+            else if (strcmp(pr->material->name, "eye") == 0) layer = 997.0f;
             else {
                 int l = assets_material(pr->material->name);
                 layer = (float)l;
@@ -165,15 +173,27 @@ static int read_mesh(cgltf_mesh *mesh, const float *world, MeshData *md) {
             cgltf_accessor_read_float(pos, i, p, 3);
             if (nrm) cgltf_accessor_read_float(nrm, i, n, 3);
             if (tc) cgltf_accessor_read_float(tc, i, uv, 2);
-            /* wereldtransformatie van de node toepassen */
+            /* wereldtransformatie van de node toepassen (niet bij geskinde meshes: daar doen de botten dat) */
             float wp[3], wn[3];
             for (int k = 0; k < 3; k++) {
+                if (skinned) { wp[k] = p[k]; wn[k] = n[k]; continue; }
                 wp[k] = world[k] * p[0] + world[4 + k] * p[1] + world[8 + k] * p[2] + world[12 + k];
                 wn[k] = world[k] * n[0] + world[4 + k] * n[1] + world[8 + k] * n[2];
             }
             V3 nn = v3norm(v3(wn[0], wn[1], wn[2]));
             int vi = md_vertex(md, wp[0], wp[1], wp[2], nn.x, nn.y, nn.z, uv[0], uv[1]);
-            md->v[vi].mat = layer;
+            Vtx *vx = &md->v[vi];
+            vx->mat = layer;
+            if (tc1) cgltf_accessor_read_float(tc1, i, vx->uv1, 2);
+            if (jn && wt) {
+                cgltf_uint jj[4] = {0, 0, 0, 0};
+                float ww[4] = {1, 0, 0, 0};
+                cgltf_accessor_read_uint(jn, i, jj, 4);
+                cgltf_accessor_read_float(wt, i, ww, 4);
+                float sum = ww[0] + ww[1] + ww[2] + ww[3];
+                if (sum < 1e-6f) { ww[0] = 1; sum = 1; }
+                for (int k = 0; k < 4; k++) { vx->j[k] = (float)jj[k]; vx->w[k] = ww[k] / sum; }
+            }
         }
         if (pr->indices) {
             for (cgltf_size i = 0; i + 2 < pr->indices->count; i += 3)
@@ -203,15 +223,43 @@ static void job_model(void *arg) {
         SDL_AtomicAdd(&A.done_units, 1);
         return;
     }
+    if (data->skins_count > 0) {
+        cgltf_skin *sk = &data->skins[0];
+        AssetSkel *S = (AssetSkel *)calloc(1, sizeof(AssetSkel));
+        S->nbones = (int)(sk->joints_count < ASSET_MAX_BONES ? sk->joints_count : ASSET_MAX_BONES);
+        S->root_parent = m4_identity();
+        for (int b = 0; b < S->nbones; b++) {
+            cgltf_node *j = sk->joints[b];
+            snprintf(S->name[b], sizeof S->name[b], "%s", j->name ? j->name : "");
+            S->parent[b] = -1;
+            for (int q = 0; q < S->nbones; q++)
+                if (j->parent == sk->joints[q]) S->parent[b] = q;
+            if (S->parent[b] < 0 && j->parent) cgltf_node_transform_world(j->parent, S->root_parent.m);
+            S->rest_t[b] = j->has_translation ? v3(j->translation[0], j->translation[1], j->translation[2]) : v3(0, 0, 0);
+            S->rest_s[b] = j->has_scale ? v3(j->scale[0], j->scale[1], j->scale[2]) : v3(1, 1, 1);
+            Quat r = {0, 0, 0, 1};
+            if (j->has_rotation) { r.x = j->rotation[0]; r.y = j->rotation[1]; r.z = j->rotation[2]; r.w = j->rotation[3]; }
+            S->rest_r[b] = r;
+            S->ibm[b] = m4_identity();
+            if (sk->inverse_bind_matrices) cgltf_accessor_read_float(sk->inverse_bind_matrices, (cgltf_size)b, S->ibm[b].m, 16);
+        }
+        mj->skel = S;
+    }
     for (cgltf_size ni = 0; ni < data->nodes_count; ni++) {
         cgltf_node *nd = &data->nodes[ni];
         if (!nd->mesh || !nd->name) continue;
+        float world[16];
+        cgltf_node_transform_world(nd, world);
+        int skinned = nd->skin != NULL;
+        if (strncmp(nd->name, "HAIR", 4) == 0) {
+            int h = atoi(nd->name + 4);
+            if (h >= 0 && h < ASSET_HAIRS) read_mesh(nd->mesh, world, &mj->hair[h], skinned);
+            continue;
+        }
         int lod = -1;
         if (strncmp(nd->name, "LOD", 3) == 0) lod = nd->name[3] - '0';
         if (lod < 0 || lod > 2) continue;
-        float world[16];
-        cgltf_node_transform_world(nd, world);
-        read_mesh(nd->mesh, world, &mj->md[lod]);
+        read_mesh(nd->mesh, world, &mj->md[lod], skinned);
     }
     cgltf_free(data);
     mj->ok = mj->md[0].nv > 0;
@@ -248,9 +296,29 @@ void assets_start(int quality) {
         }
         free(txt);
     } else log_msg("data/models/buildings.txt ontbreekt: geen gebouwen");
+    txt = util_read_file(util_path("data/models/humans.txt", p, sizeof p), NULL);
+    if (txt) {
+        char *line = strtok(txt, "\n");
+        while (line && A.nmodel < ASSET_MAX_MODELS) {
+            ModelJob *mj = &A.mj[A.nmodel];
+            AssetModel *am = &A.model[A.nmodel];
+            char sx[4] = "m", bd[16];
+            float hh = 1.75f;
+            if (sscanf(line, "%47s %3s %15s %f", mj->name, sx, bd, &hh) >= 1) {
+                mj->human = 1;
+                am->human = 1;
+                am->sex = sx[0];
+                am->height = hh;
+                A.nmodel++;
+            }
+            line = strtok(NULL, "\n");
+        }
+        free(txt);
+    }
     for (int i = 0; i < A.nmodel; i++) {
         memcpy(A.model[i].name, A.mj[i].name, sizeof A.model[i].name);
         for (int l = 0; l < 3; l++) A.model[i].mesh[l] = -1;
+        for (int l = 0; l < ASSET_HAIRS; l++) A.model[i].hair[l] = -1;
         job_push(&A.jobs, job_model, &A.mj[i]);
     }
     A.total_units += A.nmodel;
@@ -282,6 +350,7 @@ int assets_upload_step(void) {
             float tiles[MAX_MATS];
             for (int i = 0; i < A.nmat; i++) tiles[i] = A.mat[i].tile > 0 ? A.mat[i].tile : 1.0f;
             r_mat_finish(tiles, A.nmat, assets_material("glass"));
+            r_mat_special(assets_material("hair"), assets_material("skin"), assets_material("cotton"), assets_material("denim"), assets_material("leather"));
         }
     }
     if (A.mats_done < A.nmat) return 0;
@@ -300,10 +369,18 @@ int assets_upload_step(void) {
             am->radius = v3len(v3sub(mx, mn)) * 0.5f;
             for (int l = 0; l < 3; l++) {
                 MeshData *md = &mj->md[l > 0 && mj->md[l].nv == 0 ? l - 1 : l];
-                if (md->nv > 0) { am->mesh[l] = r_mesh_add(md); am->tris[l] = md->ni / 3; }
+                if (md->nv > 0) {
+                    am->mesh[l] = r_mesh_add(md);
+                    am->tris[l] = md->ni / 3;
+                    if (mj->skel) r_mesh_set_skinned(am->mesh[l]);
+                }
             }
+            for (int h = 0; h < ASSET_HAIRS; h++)
+                if (mj->hair[h].nv > 0) { am->hair[h] = r_mesh_add(&mj->hair[h]); r_mesh_set_skinned(am->hair[h]); }
+            am->skel = mj->skel;
         }
         for (int l = 0; l < 3; l++) md_free(&mj->md[l]);
+        for (int h = 0; h < ASSET_HAIRS; h++) md_free(&mj->hair[h]);
         A.upl_models++;
     }
     if (A.upl_models < A.nmodel) return 0;
@@ -317,5 +394,12 @@ const AssetModel *assets_model(int i) { return (i >= 0 && i < A.nmodel) ? &A.mod
 int assets_find_model(const char *name) {
     for (int i = 0; i < A.nmodel; i++)
         if (strcmp(A.model[i].name, name) == 0) return i;
+    return -1;
+}
+
+int assets_bone(const AssetSkel *sk, const char *name) {
+    if (!sk) return -1;
+    for (int i = 0; i < sk->nbones; i++)
+        if (strcmp(sk->name[i], name) == 0) return i;
     return -1;
 }

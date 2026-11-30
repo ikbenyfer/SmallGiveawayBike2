@@ -133,6 +133,43 @@ static inline M4 m4_inverse(M4 a) {
     return r;
 }
 
+/* ------------------------------------------------------------------ quaternionen (x, y, z, w) */
+typedef struct { float x, y, z, w; } Quat;
+
+static inline Quat q_ident(void) { Quat q = {0, 0, 0, 1}; return q; }
+static inline Quat q_axis(V3 a, float ang) {
+    a = v3norm(a);
+    float s = sinf(ang * 0.5f);
+    Quat q = {a.x * s, a.y * s, a.z * s, cosf(ang * 0.5f)};
+    return q;
+}
+static inline Quat q_mul(Quat a, Quat b) {
+    Quat r = {a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+              a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z};
+    return r;
+}
+static inline Quat q_norm(Quat q) {
+    float l = sqrtf(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    if (l < 1e-12f) return q_ident();
+    Quat r = {q.x / l, q.y / l, q.z / l, q.w / l};
+    return r;
+}
+static inline Quat q_slerp(Quat a, Quat b, float t) {   /* genormaliseerde lerp: goed genoeg voor kleine hoeken */
+    float d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    float s = d < 0 ? -1.0f : 1.0f;
+    Quat r = {a.x + (b.x * s - a.x) * t, a.y + (b.y * s - a.y) * t, a.z + (b.z * s - a.z) * t, a.w + (b.w * s - a.w) * t};
+    return q_norm(r);
+}
+static inline M4 m4_trs_q(V3 t, Quat q, V3 s) {
+    float x = q.x, y = q.y, z = q.z, w = q.w;
+    M4 m = m4_identity();
+    m.m[0] = (1 - 2 * (y * y + z * z)) * s.x; m.m[1] = (2 * (x * y + z * w)) * s.x; m.m[2] = (2 * (x * z - y * w)) * s.x;
+    m.m[4] = (2 * (x * y - z * w)) * s.y; m.m[5] = (1 - 2 * (x * x + z * z)) * s.y; m.m[6] = (2 * (y * z + x * w)) * s.y;
+    m.m[8] = (2 * (x * z + y * w)) * s.z; m.m[9] = (2 * (y * z - x * w)) * s.z; m.m[10] = (1 - 2 * (x * x + y * y)) * s.z;
+    m.m[12] = t.x; m.m[13] = t.y; m.m[14] = t.z;
+    return m;
+}
+
 /* Deterministische random (xorshift) voor de testscène en generators. */
 static inline unsigned rng_next(unsigned *s) { unsigned x = *s; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return *s = x; }
 static inline float rng_f(unsigned *s) { return (rng_next(s) & 0xFFFFFF) / 16777216.0f; }

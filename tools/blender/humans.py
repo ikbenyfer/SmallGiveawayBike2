@@ -96,6 +96,11 @@ def skeleton(s):
         J["toe." + side] = Vector((sgn * 0.09, -0.12, 0.022)); R["toe." + side] = (0.036, 0.022)
         J["toe_tip." + side] = Vector((sgn * 0.092, -0.17, 0.02)); R["toe_tip." + side] = (0.033, 0.018)
         J["heel." + side] = Vector((sgn * 0.085, 0.045, 0.03)); R["heel." + side] = (0.03, 0.03)
+    # subdivision maakt de Skin-modifier ~35% dunner: compenseren
+    for k in R:
+        R[k] = (R[k][0] * 1.45, R[k][1] * 1.45)
+    for sd in ("L", "R"):
+        R["clav." + sd] = (R["spine3"][0] * 0.55, R["spine3"][1] * 0.75)
     return J, R
 
 
@@ -319,6 +324,8 @@ def zone_uvs(ob, s, J):
                 z = (max(0.0, min(1.2, arm_t(p))), -1.0)
             elif p.z < hip_z + 0.02 and abs(p.x) > 0.015:
                 z = (-1.0, max(0.0, min(1.0, (hip_z - p.z) / (hip_z - 0.0))))
+            else:
+                z = (-1.0, -1.0 - p.z / s["H"])     # romp: hoogte (voor de riem en de hals)
             uv1[li].uv = z
 
 
@@ -525,11 +532,19 @@ def decimated_copy(ob, name, ratio):
     if ratio < 0.999:
         d = c.modifiers.new("dec", "DECIMATE")
         d.ratio = ratio
+        if "keep" in c.vertex_groups:        # gezicht en handen houden meer detail
+            d.vertex_group = "keep"
+            d.invert_vertex_group = True
+            d.vertex_group_factor = 3.0
         # decimate vóór de armature-modifier toepassen
         bpy.context.view_layer.objects.active = c
         while c.modifiers[0].name != "dec":
             bpy.ops.object.modifier_move_up(modifier="dec")
         bpy.ops.object.modifier_apply(modifier="dec")
+    for poly in c.data.polygons:
+        poly.use_smooth = True
+    if "keep" in c.vertex_groups:
+        c.vertex_groups.remove(c.vertex_groups["keep"])
     return c
 
 
@@ -579,7 +594,9 @@ def preview(name, lod0, hair, J):
     link(cam)
     sc.camera = cam
     for tag, pos, tgt, lens in (("body", Vector((0.9, -3.2, 1.0)), Vector((0, 0, 0.9)), 50),
-                                ("face", Vector((0.18, -0.55, J["head"].z + 0.02)), J["head"] + Vector((0, -0.05, 0)), 85)):
+                                ("face", Vector((0.22, -0.8, J["head"].z + 0.04)), J["head"] + Vector((0, -0.04, -0.01)), 70),
+                                ("face_hair", Vector((-0.3, -0.85, J["head"].z + 0.06)), J["head"] + Vector((0, -0.02, 0.0)), 60)):
+        hair.hide_render = tag == "face"
         cam.location = pos
         cam.data.lens = lens
         d = (tgt - pos).normalized()
@@ -618,6 +635,18 @@ def main():
         body.select_set(True)
         bpy.context.view_layer.objects.active = body
         bpy.ops.object.join()
+        # vertex-groep 'keep': hoofd en handen minder vereenvoudigen
+        keep = body.vertex_groups.new(name="keep")
+        hz = J["neck"].z + 0.02
+        for v in body.data.vertices:
+            wk = 1.0 if v.co.z > hz else 0.0
+            for sd in ("L", "R"):
+                if (v.co - J["palm." + sd]).length < 0.11:
+                    wk = 0.8
+            if wk > 0:
+                keep.add([v.index], wk, "REPLACE")
+        for poly in body.data.polygons:
+            poly.use_smooth = True
         target0 = 20000.0
         r0 = min(1.0, target0 / max(1, tri_count(body)))
         lod0 = decimated_copy(body, "LOD0", r0)

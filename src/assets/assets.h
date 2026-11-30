@@ -8,8 +8,27 @@
 
 #define ASSET_MAX_MODELS 64
 
+#define ASSET_MAX_BONES 64
+#define ASSET_HAIRS 10
+
+/* Skelet van een geskind model (in glTF-ruimte: y omhoog, voorkant +z). */
+typedef struct {
+    int nbones;
+    char name[ASSET_MAX_BONES][24];
+    int parent[ASSET_MAX_BONES];       /* -1 = wortel */
+    V3 rest_t[ASSET_MAX_BONES], rest_s[ASSET_MAX_BONES];
+    Quat rest_r[ASSET_MAX_BONES];
+    M4 ibm[ASSET_MAX_BONES];           /* inverse bind */
+    M4 root_parent;                    /* transformatie boven de wortelbotten */
+} AssetSkel;
+
 typedef struct {
     char name[48];
+    int human;           /* 1 = mens (geskind) */
+    char sex;            /* 'm' of 'f' */
+    float height;
+    AssetSkel *skel;
+    int hair[ASSET_HAIRS];               /* geskinde haar-meshes (-1 = kaal/ontbreekt) */
     int mesh[3];         /* renderer-mesh per LOD (-1 = ontbreekt) */
     int tris[3];
     V3 bmin, bmax;       /* in modelruimte (LOD0) */
@@ -23,5 +42,6 @@ int  assets_model_count(void);
 const AssetModel *assets_model(int i);
 int  assets_find_model(const char *name);
 int  assets_material(const char *name);   /* laag-index, -1 als onbekend */
+int  assets_bone(const AssetSkel *sk, const char *name);   /* -1 als onbekend */
 
 #endif

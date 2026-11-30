@@ -93,6 +93,14 @@ void r_mat_begin(int layers, int size);
 void r_mat_layer(int layer, const unsigned char *albedo, const unsigned char *normal, const unsigned char *orm);
 void r_mat_finish(const float *tile_m, int n, int glass_layer);
 void r_set_detail(const unsigned char *rgba, int size);
+void r_mat_special(int hair, int skin, int cotton, int denim, int leather);   /* lagen voor mensen */
+
+/* Geskinde meshes (mensen): bot-matrices staan in een texture, één rij per personage (seed = rij).
+ * Per bot 3 texels: de rijen van een 3x4-matrix (modelruimte x inverse bind). */
+#define R_MAX_BONES 64
+#define R_MAX_CHARS 256
+void r_mesh_set_skinned(int mesh);
+void r_set_bones(const float *rows, int nrows);   /* rows: nrows x R_MAX_BONES x 12 floats */
 void r_set_lights(const RPointLight *l, int n);
 void r_set_lut(const unsigned char *rgb, int size);        /* size^3 RGB8 */
 

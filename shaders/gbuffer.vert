@@ -11,6 +11,7 @@ layout(location = 8) in vec4 iMetalEmisPatAo;
 layout(location = 9) in vec4 iEmisSeed;
 layout(location = 10) in vec4 aTangent;
 layout(location = 11) in float aMat;
+layout(location = 12) in vec2 aUv1;
 
 uniform mat4 uViewProj;
 
@@ -18,6 +19,7 @@ out vec3 vWorld;
 out vec3 vNormal;
 out vec4 vTangent;
 out vec2 vUv;
+out vec2 vUv1;
 flat out vec4 vAlbedoRough;
 flat out vec4 vMat;
 flat out vec4 vEmis;
@@ -31,6 +33,7 @@ void main() {
     vTangent = vec4(normalize(mat3(M) * aTangent.xyz), aTangent.w);
     vWorld = w.xyz;
     vUv = aUv;
+    vUv1 = aUv1;
     vAlbedoRough = iAlbedoRough;
     vMat = iMetalEmisPatAo;
     vEmis = iEmisSeed;

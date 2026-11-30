@@ -174,7 +174,17 @@ void main() {
     if (uUseAo != 0) ao *= ao_upsample(view_z);
 
     vec3 L = uSunDir;
-    float NoL = max(dot(N, L), 0.0);
+    bool skin = M.a > 0.3 && M.a < 0.7;
+    float NoLr = dot(N, L);
+    float NoL = max(NoLr, 0.0);
+    if (skin) {
+        // licht "loopt door" de huid: zachtere overgang naar schaduw, met een warme rand
+        float wrap = 0.45;
+        float NoLw = max((NoLr + wrap) / (1.0 + wrap), 0.0);
+        vec3 sss = vec3(1.0, 0.45, 0.35) * max(NoLw - NoL, 0.0) * 0.6;
+        float shw = shadow(P, N, -(uView * vec4(P, 1.0)).z, max(NoL, 0.2));
+        col += diff_c * uSunColor * (sss * shw) / PI;
+    }
     float NoV = max(dot(N, V), 1e-3);
     vec3 col = vec3(0.0);
     if (NoL > 0.0) {
