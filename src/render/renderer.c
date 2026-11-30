@@ -32,6 +32,12 @@ static struct {
     int win_w, win_h, w, h, aw, ah;
     GLuint empty_vao;
     GLuint p_gbuf, p_shadow, p_ssao, p_blur, p_sun, p_point, p_lum, p_adapt, p_tonemap, p_blit, p_overlay;
+    GLuint p_ssr, p_ssr_comp, p_taa, p_fxaa;
+    GLuint fb_ssr, t_ssr, fb_taa[2], t_taa[2], fb_ldr, t_ldr;
+    int taa_idx, taa_reset, ldr_w, ldr_h;
+    M4 prev_vp;
+    M4 nc_vp[4];
+    float nc_split[4], nc_width[4], nc_depth[4];
 
     GLuint fb_g, t_albedo, t_normal, t_mat, t_emis, t_depth;
     GLuint fb_hdr, t_hdr;
@@ -190,6 +196,8 @@ static void destroy_screen_targets(void) {
     delete_fb(&R.fb_g); delete_fb(&R.fb_hdr); delete_fb(&R.fb_ao[0]); delete_fb(&R.fb_ao[1]);
     delete_tex(&R.t_albedo); delete_tex(&R.t_normal); delete_tex(&R.t_mat); delete_tex(&R.t_emis);
     delete_tex(&R.t_depth); delete_tex(&R.t_hdr); delete_tex(&R.t_ao[0]); delete_tex(&R.t_ao[1]);
+    delete_fb(&R.fb_ssr); delete_tex(&R.t_ssr); delete_fb(&R.fb_ldr); delete_tex(&R.t_ldr);
+    for (int i = 0; i < 2; i++) { delete_fb(&R.fb_taa[i]); delete_tex(&R.t_taa[i]); }
     R.vram_screen = 0;
 }
 
@@ -231,6 +239,26 @@ static int create_screen_targets(void) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, R.t_ao[i], 0);
         if (!fb_check("ao")) return 0;
     }
+    R.t_ssr = tex2d(GL_RGBA16F, R.aw, R.ah, GL_RGBA, GL_FLOAT, GL_LINEAR, 8, acc);
+    glGenFramebuffers(1, &R.fb_ssr);
+    glBindFramebuffer(GL_FRAMEBUFFER, R.fb_ssr);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, R.t_ssr, 0);
+    if (!fb_check("ssr")) return 0;
+    for (int i = 0; i < 2; i++) {
+        R.t_taa[i] = tex2d(GL_RGBA16F, R.w, R.h, GL_RGBA, GL_FLOAT, GL_LINEAR, 8, acc);
+        glGenFramebuffers(1, &R.fb_taa[i]);
+        glBindFramebuffer(GL_FRAMEBUFFER, R.fb_taa[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, R.t_taa[i], 0);
+        if (!fb_check("taa")) return 0;
+    }
+    R.ldr_w = R.win_w;
+    R.ldr_h = R.win_h;
+    R.t_ldr = tex2d(GL_RGBA8, R.ldr_w, R.ldr_h, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR, 4, acc);
+    glGenFramebuffers(1, &R.fb_ldr);
+    glBindFramebuffer(GL_FRAMEBUFFER, R.fb_ldr);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, R.t_ldr, 0);
+    if (!fb_check("ldr")) return 0;
+    R.taa_reset = 1;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     log_msg("schermdoelen: %dx%d (venster %dx%d, schaal %.0f%%), %.1f MB", R.w, R.h, R.win_w, R.win_h, s * 100, R.vram_screen / 1048576.0);
     return 1;
@@ -302,6 +330,12 @@ void rs_preset(RSettings *s, int q) {
     s->shadow_soft = soft[q];
     s->ssao = ao[q];
     s->ssao_samples = aos[q];
+    static const int aa[Q_COUNT] = {AA_FXAA, AA_TAA, AA_TAA, AA_TAA, AA_TAA};
+    static const int ssr[Q_COUNT] = {0, 0, 1, 1, 1};
+    static const int ssrs[Q_COUNT] = {0, 0, 24, 36, 48};
+    s->aa = aa[q];
+    s->ssr = ssr[q];
+    s->ssr_steps = ssrs[q];
 }
 
 static const char *QNAMES[Q_COUNT] = {"LOW", "MEDIUM", "HIGH", "ULTRA", "ULTRA+"};
@@ -341,6 +375,10 @@ int r_init(const RSettings *s, int win_w, int win_h) {
         {&R.p_tonemap, "fullscreen.vert", "tonemap.frag"},
         {&R.p_blit, "fullscreen.vert", "blit.frag"},
         {&R.p_overlay, "overlay.vert", "overlay.frag"},
+        {&R.p_ssr, "fullscreen.vert", "ssr.frag"},
+        {&R.p_ssr_comp, "fullscreen.vert", "ssr_comp.frag"},
+        {&R.p_taa, "fullscreen.vert", "taa.frag"},
+        {&R.p_fxaa, "fullscreen.vert", "fxaa.frag"},
     };
     int ok = 1;
     for (size_t i = 0; i < sizeof progs / sizeof progs[0]; i++) {
@@ -455,6 +493,7 @@ void r_resize(int win_w, int win_h) {
 void r_apply_settings(const RSettings *s) {
     RSettings old = R.set;
     R.set = *s;
+    R.taa_reset = 1;
     if (old.res_scale != s->res_scale) create_screen_targets();
     if (old.shadow_res != s->shadow_res || old.shadow_cascades != s->shadow_cascades) create_shadow();
 }
@@ -683,10 +722,10 @@ static void compute_cascades(const RCamera *cam, V3 sun) {
         float sx = o.x * half, sy = o.y * half;
         lp.m[12] += (roundf(sx) - sx) / half;
         lp.m[13] += (roundf(sy) - sy) / half;
-        R.cascade_vp[c] = m4_mul(lp, lv);
-        R.cascade_split[c] = split;
-        R.cascade_width[c] = 2.0f * rad;
-        R.cascade_depth[c] = 2.0f * rad + back;
+        R.nc_vp[c] = m4_mul(lp, lv);
+        R.nc_split[c] = split;
+        R.nc_width[c] = 2.0f * rad;
+        R.nc_depth[c] = 2.0f * rad + back;
         prev = split;
     }
 }
@@ -723,6 +762,19 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     R.stats.draw_calls = 0;
     R.stats.triangles = 0;
     R.stats.lights = R.nlights;
+    M4 proj = cam->proj;
+    M4 vp_nojit = m4_mul(cam->proj, cam->view);
+    if (R.set.aa == AA_TAA) {
+        /* Halton(2,3): elk frame een andere subpixel-positie */
+        static const float hx[8] = {0.5f, 0.25f, 0.75f, 0.125f, 0.625f, 0.375f, 0.875f, 0.0625f};
+        static const float hy[8] = {0.333f, 0.667f, 0.111f, 0.444f, 0.778f, 0.222f, 0.556f, 0.889f};
+        int k = R.frame & 7;
+        proj.m[8] += (hx[k] - 0.5f) * 2.0f / R.w;
+        proj.m[9] += (hy[k] - 0.5f) * 2.0f / R.h;
+    }
+    RCamera jc = *cam;
+    jc.proj = proj;
+    cam = &jc;
     M4 vp = m4_mul(cam->proj, cam->view);
     M4 inv_vp = m4_inverse(vp);
     M4 inv_proj = m4_inverse(cam->proj);
@@ -741,6 +793,13 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     glUseProgram(R.p_shadow);
     if (L->sun_dir.y > 0.02f) {
         for (int c = 0; c < R.set.shadow_cascades; c++) {
+            /* de twee verste cascades om en om verversen (scheelt veel tijd, zie je niet) */
+            int update = c < 2 || R.instant || R.frame < 4 || ((R.frame + c) & 1) == 0;
+            if (!update) continue;
+            R.cascade_vp[c] = R.nc_vp[c];
+            R.cascade_split[c] = R.nc_split[c];
+            R.cascade_width[c] = R.nc_width[c];
+            R.cascade_depth[c] = R.nc_depth[c];
             glBindFramebuffer(GL_FRAMEBUFFER, R.fb_shadow[c]);
             glClear(GL_DEPTH_BUFFER_BIT);
             um4(R.p_shadow, "uViewProj", &R.cascade_vp[c]);
@@ -880,11 +939,71 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
         glDisable(GL_BLEND);
     }
 
+    /* 5b. screen-space reflections (halve resolutie) + samenvoegen */
+    if (R.set.ssr) {
+        glBindFramebuffer(GL_FRAMEBUFFER, R.fb_ssr);
+        glViewport(0, 0, R.aw, R.ah);
+        p = R.p_ssr;
+        glUseProgram(p);
+        bind_tex(0, GL_TEXTURE_2D, R.t_depth);
+        bind_tex(1, GL_TEXTURE_2D, R.t_normal);
+        bind_tex(2, GL_TEXTURE_2D, R.t_mat);
+        bind_tex(3, GL_TEXTURE_2D, R.t_hdr);
+        u1i(p, "uDepth", 0); u1i(p, "uNormal", 1); u1i(p, "uMat", 2); u1i(p, "uHdr", 3);
+        um4(p, "uProj", &cam->proj);
+        um4(p, "uInvProj", &inv_proj);
+        um4(p, "uView", &cam->view);
+        u1i(p, "uSteps", R.set.ssr_steps);
+        u1f(p, "uMaxRough", 0.45f);
+        fullscreen();
+        glBindFramebuffer(GL_FRAMEBUFFER, R.fb_hdr);
+        glViewport(0, 0, R.w, R.h);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        p = R.p_ssr_comp;
+        glUseProgram(p);
+        bind_tex(0, GL_TEXTURE_2D, R.t_ssr);
+        bind_tex(1, GL_TEXTURE_2D, R.t_albedo);
+        bind_tex(2, GL_TEXTURE_2D, R.t_normal);
+        bind_tex(3, GL_TEXTURE_2D, R.t_mat);
+        bind_tex(4, GL_TEXTURE_2D, R.t_depth);
+        u1i(p, "uSsr", 0); u1i(p, "uAlbedo", 1); u1i(p, "uNormal", 2); u1i(p, "uMat", 3); u1i(p, "uDepth", 4);
+        um4(p, "uInvViewProj", &inv_vp);
+        u3v(p, "uCamPos", cam->pos);
+        u1f(p, "uFogDensity", L->fog_density);
+        set_sky_uniforms(p, L);
+        fullscreen();
+        glDisable(GL_BLEND);
+    }
+
+    /* 5c. TAA: mengen met de vorige frames */
+    GLuint final_hdr = R.t_hdr;
+    if (R.set.aa == AA_TAA) {
+        int cur = 1 - R.taa_idx;
+        glBindFramebuffer(GL_FRAMEBUFFER, R.fb_taa[cur]);
+        glViewport(0, 0, R.w, R.h);
+        p = R.p_taa;
+        glUseProgram(p);
+        bind_tex(0, GL_TEXTURE_2D, R.t_hdr);
+        bind_tex(1, GL_TEXTURE_2D, R.t_taa[R.taa_idx]);
+        bind_tex(2, GL_TEXTURE_2D, R.t_depth);
+        u1i(p, "uCur", 0); u1i(p, "uHist", 1); u1i(p, "uDepth", 2);
+        um4(p, "uInvViewProj", &inv_vp);
+        um4(p, "uPrevViewProj", &R.prev_vp);
+        u2f(p, "uTexel", 1.0f / R.w, 1.0f / R.h);
+        u1f(p, "uReset", (R.taa_reset || R.instant) ? 1.0f : 0.0f);
+        fullscreen();
+        R.taa_idx = cur;
+        R.taa_reset = 0;
+        final_hdr = R.t_taa[cur];
+    }
+    R.prev_vp = vp_nojit;
+
     /* 6. luminantie + eye adaptation */
     glBindFramebuffer(GL_FRAMEBUFFER, R.fb_lum);
     glViewport(0, 0, LUM_SIZE, LUM_SIZE);
     glUseProgram(R.p_lum);
-    bind_tex(0, GL_TEXTURE_2D, R.t_hdr);
+    bind_tex(0, GL_TEXTURE_2D, final_hdr);
     u1i(R.p_lum, "uHdr", 0);
     u2f(R.p_lum, "uTexel", 0.5f / LUM_SIZE, 0.5f / LUM_SIZE);
     fullscreen();
@@ -905,11 +1024,14 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     R.adapt_idx = nxt;
     R.first_frame = 0;
 
-    /* 7. tonemapping + kleurgrading -> scherm */
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    /* 7. tonemapping + kleurgrading -> scherm (of eerst naar LDR voor FXAA) */
+    int fxaa = R.set.aa == AA_FXAA;
+    glBindFramebuffer(GL_FRAMEBUFFER, fxaa ? R.fb_ldr : 0);
     glViewport(0, 0, R.win_w, R.win_h);
     glUseProgram(R.p_tonemap);
-    bind_tex(0, GL_TEXTURE_2D, R.t_hdr);
+    u1f(R.p_tonemap, "uSharpen", R.set.aa == AA_TAA ? 0.35f : 0.0f);
+    u2f(R.p_tonemap, "uTexel", 1.0f / R.w, 1.0f / R.h);
+    bind_tex(0, GL_TEXTURE_2D, final_hdr);
     bind_tex(1, GL_TEXTURE_2D, R.t_adapt[R.adapt_idx]);
     bind_tex(2, GL_TEXTURE_3D, R.t_lut);
     u1i(R.p_tonemap, "uHdr", 0);
@@ -917,6 +1039,14 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     u1i(R.p_tonemap, "uLut", 2);
     u1f(R.p_tonemap, "uLutSize", (float)R.lut_size);
     fullscreen();
+    if (fxaa) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glUseProgram(R.p_fxaa);
+        bind_tex(0, GL_TEXTURE_2D, R.t_ldr);
+        u1i(R.p_fxaa, "uTex", 0);
+        u2f(R.p_fxaa, "uTexel", 1.0f / R.ldr_w, 1.0f / R.ldr_h);
+        fullscreen();
+    }
     glActiveTexture(GL_TEXTURE0);
 
     /* statistieken (belichting uitlezen kost een sync: alleen af en toe) */

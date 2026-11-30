@@ -5,6 +5,8 @@ uniform sampler2D uHdr;
 uniform sampler2D uAdapted;
 uniform sampler3D uLut;
 uniform float uLutSize;
+uniform float uSharpen;
+uniform vec2 uTexel;
 out vec4 oColor;
 
 // ACES (fit van Stephen Hill): RRT + ODT
@@ -26,6 +28,11 @@ float exposure_from(float log_avg) {
 
 void main() {
     vec3 hdr = texture(uHdr, vUv).rgb;
+    if (uSharpen > 0.0) {   // TAA maakt het beeld iets zachter: lichte verscherping (begrensd)
+        vec3 nb = texture(uHdr, vUv + vec2(uTexel.x, 0)).rgb + texture(uHdr, vUv - vec2(uTexel.x, 0)).rgb +
+                  texture(uHdr, vUv + vec2(0, uTexel.y)).rgb + texture(uHdr, vUv - vec2(0, uTexel.y)).rgb;
+        hdr = max(hdr + (hdr - nb * 0.25) * uSharpen, vec3(0.0));
+    }
     float expo = exposure_from(texelFetch(uAdapted, ivec2(0), 0).r);
     vec3 c = aces(hdr * expo * 1.6);
     c = pow(c, vec3(1.0 / 2.2));

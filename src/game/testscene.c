@@ -181,6 +181,15 @@ static void build_job(void *unused) {
         box(x, 0, 0, 3.0f, 0.042f, 0.15f, 0.75f, 0.73f, 0.68f, 0.6f, 0);
     }
 
+    /* plassen op de weg (spiegelen via SSR; echte regen komt in mijlpaal 7) */
+    for (int i = 0; i < 26; i++) {
+        float px = rng_range(&rng, -6.5f, 6.5f), pzz = rng_range(&rng, -140.0f, 140.0f);
+        if (i < 6) { px = rng_range(&rng, -4.0f, 4.0f); pzz = rng_range(&rng, -34.0f, -14.0f); }
+        M4 m = m4_mul(m4_translate(v3(px, 0.031f, pzz)), m4_mul(m4_rot_y(rng_range(&rng, 0, 3.0f)),
+                      m4_scale(v3(rng_range(&rng, 0.8f, 2.4f), 0.004f, rng_range(&rng, 0.6f, 1.6f)))));
+        add(MESH_SPHERE, m, 0.015f, 0.016f, 0.018f, 0.02f, 0.0f, 0);
+    }
+
     /* gebouwen (echte modellen): voorkant naar de straat */
     const float H = SGB_PI * 0.5f;
     for (int s = -1; s <= 1; s += 2) {

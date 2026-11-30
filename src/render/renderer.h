@@ -17,6 +17,7 @@
 
 /* ------------------------------------------------------------------ instellingen */
 enum { Q_LOW, Q_MEDIUM, Q_HIGH, Q_ULTRA, Q_ULTRAPLUS, Q_COUNT };
+enum { AA_OFF, AA_FXAA, AA_TAA };
 
 typedef struct {
     int quality;          /* Q_* (preset waar de rest van afgeleid is) */
@@ -28,6 +29,9 @@ typedef struct {
     int ssao;             /* 0/1 */
     int ssao_samples;     /* 6 .. 16 */
     int vsync;            /* 0/1 */
+    int aa;               /* AA_OFF, AA_FXAA, AA_TAA */
+    int ssr;              /* screen-space reflections 0/1 */
+    int ssr_steps;        /* stappen per straal */
 } RSettings;
 
 void rs_preset(RSettings *s, int quality);

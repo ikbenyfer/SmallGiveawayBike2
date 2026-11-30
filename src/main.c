@@ -135,6 +135,8 @@ static const Shot SHOTS[] = {
     {"11_winkelpui", {6.0f, 1.7f, 70}, {13, 2.2f, 74}, 0.0f, 0},
     {"12_gevel_nacht", {7.5f, 2.2f, 40}, {14, 5.5f, 47}, 2.0f, 0},
     {"13_daken", {-70, 110, -60}, {10, 20, 60}, 0.0f, 0},
+    {"14_ssr_plassen", {1.5f, 1.6f, -40}, {0, 0.5f, -10}, 0.0f, 0},
+    {"15_ssr_nacht", {1.5f, 1.6f, -40}, {0, 0.5f, -10}, 2.0f, 0},
 };
 
 /* ------------------------------------------------------------------ overlay */
@@ -157,14 +159,15 @@ static void draw_overlay(SDL_Window *win, float fps, float ms, float ms_max, flo
     else
         snprintf(line, sizeof line, "RAM %.0f MB   VRAM (eigen, geschat) %.0f MB", util_ram_mb(), st->vram_mb);
     r_text(x, y, s, line, 230, 230, 230); y += lh;
-    snprintf(line, sizeof line, "scherm %dx%d  render %.0f%%  schaduw %d x%d  AO %s", w, h, rs->res_scale * 100, rs->shadow_res,
-             rs->shadow_cascades, rs->ssao ? "aan" : "uit");
+    static const char *AAN[3] = {"uit", "FXAA", "TAA"};
+    snprintf(line, sizeof line, "scherm %dx%d  render %.0f%%  schaduw %d x%d  AO %s  SSR %s  AA %s", w, h, rs->res_scale * 100,
+             rs->shadow_res, rs->shadow_cascades, rs->ssao ? "aan" : "uit", rs->ssr ? "aan" : "uit", AAN[rs->aa % 3]);
     r_text(x, y, s, line, 230, 230, 230); y += lh;
     snprintf(line, sizeof line, "tijd %s   gem. luminantie %.3f   laadtijd %.2f s", tod < 0.5f ? "dag" : (tod < 1.5f ? "schemer" : "nacht"), st->avg_lum, load_s);
     r_text(x, y, s, line, 230, 230, 230); y += lh;
     snprintf(line, sizeof line, "%.120s", r_gl_info());
     r_text(x, y, s * 0.8f, line, 170, 170, 170); y += lh;
-    r_text(x, y, s * 0.8f, "WASD/QE + muis: vliegen  SHIFT snel  1/2/3 dag/schemer/nacht  F5 kwaliteit  F3 overlay  F11 scherm  F12 foto  ESC stop", 170, 170, 170);
+    r_text(x, y, s * 0.8f, "WASD/QE + muis: vliegen  SHIFT snel  1/2/3 dag/schemer/nacht  F5 kwaliteit  F6 AA  F7 SSR  F3 overlay  F11 scherm  F12 foto", 170, 170, 170);
 }
 
 static void save_png(const char *path) {
@@ -280,6 +283,19 @@ int main(int argc, char **argv) {
                     n.vsync = r_settings()->vsync;
                     r_apply_settings(&n);
                     log_msg("kwaliteit: %s", rs_name(n.quality));
+                    break;
+                }
+                case SDL_SCANCODE_F6: {
+                    RSettings n = *r_settings();
+                    n.aa = (n.aa + 1) % 3;
+                    r_apply_settings(&n);
+                    break;
+                }
+                case SDL_SCANCODE_F7: {
+                    RSettings n = *r_settings();
+                    n.ssr = !n.ssr;
+                    if (n.ssr_steps < 16) n.ssr_steps = 24;
+                    r_apply_settings(&n);
                     break;
                 }
                 case SDL_SCANCODE_F11: {

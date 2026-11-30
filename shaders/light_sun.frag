@@ -66,7 +66,7 @@ float shadow_cascade(int c, vec3 P, vec3 N, float NoL) {
         // PCSS: zoek blokkers, schat de halfschaduw uit de afstand blokker -> ontvanger
         float search = clamp(0.012 * uCascadeDepth[c] / uCascadeWidth[c], uShadowTexel * 2.0, uShadowTexel * 24.0);
         float sum = 0.0, cnt = 0.0;
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < 16; i += 2) {
             float d = textureLod(uShadowRaw, vec3(s.xy + POISSON[i] * search, layer), 0.0).r;
             if (d < zr) { sum += d; cnt += 1.0; }
         }
