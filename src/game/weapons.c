@@ -174,3 +174,13 @@ int weapons_particles(RParticle *out, int max) {
     memcpy(out, G.part, sizeof(RParticle) * (size_t)n);
     return n;
 }
+
+void weapons_export(int *owned, int *ammo) { for (int i = 0; i < WP_COUNT; i++) { owned[i] = G.owned[i]; ammo[i] = G.mag[i] + G.res[i]; } }
+void weapons_import(const int *owned, const int *ammo) {
+    for (int i = 0; i < WP_COUNT; i++) {
+        G.owned[i] = owned[i];
+        G.mag[i] = owned[i] ? (ammo[i] < WEAPONS[i].mag ? ammo[i] : WEAPONS[i].mag) : 0;
+        G.res[i] = owned[i] ? ammo[i] - G.mag[i] : 0;
+    }
+    G.cur = -1;
+}

@@ -28,5 +28,7 @@ void weapons_next(int dir);
 int  weapons_current(void);                 /* -1 = geen */
 void weapons_ammo(int *mag, int *reserve);
 float weapons_recoil(void);                 /* camera-schok */
+void weapons_export(int *owned, int *ammo);
+void weapons_import(const int *owned, const int *ammo);
 
 #endif

@@ -589,3 +589,14 @@ const RPointLight *testscene_lights(float night, int *n) {
     *n = k;
     return S.frame_lights;
 }
+
+int testscene_footprints(float *out, int max) {
+    int n = 0;
+    for (int i = 0; i < S.nplace && n < max; i++) {
+        const Place *p = &S.place[i];
+        if (S.kinds[p->kind].kind[0] == 'p' || S.kinds[p->kind].kind[0] == 't') continue;   /* geen props/bomen */
+        out[n * 4] = p->c.x; out[n * 4 + 1] = p->c.z; out[n * 4 + 2] = p->hx; out[n * 4 + 3] = p->hz;
+        n++;
+    }
+    return n;
+}

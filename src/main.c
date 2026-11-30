@@ -29,6 +29,8 @@
 #include "game/shops.h"
 #include "game/gamestate.h"
 #include "audio/audio.h"
+#include "game/ui.h"
+#include "game/missions.h"
 #include "anim/anim.h"
 #include "game/testscene.h"
 #include "platform/gl.h"
@@ -179,6 +181,9 @@ static const Shot SHOTS[] = {
     {"41_winkel_block_arms", {400.0f, 1.7f, 403.5f}, {400.0f, 1.2f, 396.0f}, 0.0f, 0, 0, 0, 0, WX_SUNNY},
     {"42_winkel_mart", {600.0f, 1.7f, 403.5f}, {600.0f, 1.2f, 396.0f}, 0.0f, 0, 0, 0, 0, WX_SUNNY},
     {"43_richten_pistool", {0, 0, 0}, {5.0f, 0, -60.0f}, 0.0f, 0, 0, 4, 0, WX_SUNNY},
+    {"44_cutscene_missie1", {0, 0, 0}, {0, 0, 0}, 1.0f, 0, 0, 5, 0, WX_SUNNY},
+    {"45_hoofdmenu", {0, 0, 0}, {0, 0, 0}, 1.0f, 0, 0, 6, 0, WX_SUNNY},
+    {"46_kaart", {0, 0, 0}, {0, 0, 0}, 0.0f, 0, 0, 7, 0, WX_SUNNY},
 };
 
 /* ------------------------------------------------------------------ overlay */
@@ -288,8 +293,13 @@ int main(int argc, char **argv) {
     cam_look_at(&cam, v3(2, 1.8f, -140), v3(0, 6, 0));
     float tod = O.tod, tod_target = O.tod;
     int loaded = 0, overlay = 0, running = 1, free_cam = 0, first_person = 0, in_veh = -1, key_lights = 0, key_siren = 0;
+    int ui_pending = UA_NONE;
     int key_use = 0, key_reload = 0;
     const char *hint = NULL;
+    SDL_GameController *pad = NULL;
+    for (int j = 0; j < SDL_NumJoysticks(); j++) if (SDL_IsGameController(j)) { pad = SDL_GameControllerOpen(j); break; }
+    int menu_started = 0;
+    float menu_t = 0;
     double load_s = 0, last = util_time();
     float fps_acc_t = 0, fps = 0, ms = 0, ms_max = 0, ms_max_acc = 0;
     int fps_acc_n = 0;
@@ -318,10 +328,34 @@ int main(int argc, char **argv) {
             } else if (e.type == SDL_MOUSEBUTTONDOWN && !mouse_look && !(O.shot || O.bench_sec)) {
                 mouse_look = 1;
                 SDL_SetRelativeMouseMode(SDL_TRUE);
+            } else if (e.type == SDL_CONTROLLERDEVICEADDED && !pad) {
+                pad = SDL_GameControllerOpen(e.cdevice.which);
+            } else if (loaded && ui_mode() != UI_NONE && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN)) {
+                int act = ui_mouse(e.type == SDL_MOUSEMOTION ? e.motion.x : e.button.x, e.type == SDL_MOUSEMOTION ? e.motion.y : e.button.y,
+                                   e.type == SDL_MOUSEBUTTONDOWN, dw, dh);
+                ui_pending = act ? act : ui_pending;
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat && loaded && ui_mode() != UI_NONE) {
+                int act = ui_key(e.key.keysym.scancode);
+                ui_pending = act ? act : ui_pending;
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat && loaded && missions_view()->cutscene &&
+                       (e.key.keysym.scancode == SDL_SCANCODE_RETURN || e.key.keysym.scancode == SDL_SCANCODE_SPACE)) {
+                missions_skip_cutscene();
             } else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
-                switch (e.key.keysym.scancode) {
+                SDL_Scancode sc0 = e.key.keysym.scancode;
+                if (sc0 == BIND[ACT_MAP]) { ui_open(UI_MAP); continue; }
+                if (sc0 == BIND[ACT_VEHICLE] && sc0 != SDL_SCANCODE_F) sc0 = SDL_SCANCODE_F;
+                else if (sc0 == BIND[ACT_USE] && sc0 != SDL_SCANCODE_E) sc0 = SDL_SCANCODE_E;
+                else if (sc0 == BIND[ACT_CAMERA] && sc0 != SDL_SCANCODE_V) sc0 = SDL_SCANCODE_V;
+                else if (sc0 == BIND[ACT_STYLE] && sc0 != SDL_SCANCODE_G) sc0 = SDL_SCANCODE_G;
+                else if (sc0 == BIND[ACT_RELOAD] && sc0 != SDL_SCANCODE_R) sc0 = SDL_SCANCODE_R;
+                else if (sc0 == BIND[ACT_WEAPON] && sc0 != SDL_SCANCODE_X) sc0 = SDL_SCANCODE_X;
+                else if (sc0 == BIND[ACT_LIGHTS] && sc0 != SDL_SCANCODE_L) sc0 = SDL_SCANCODE_L;
+                else if (sc0 == BIND[ACT_SIREN] && sc0 != SDL_SCANCODE_H) sc0 = SDL_SCANCODE_H;
+                switch (sc0) {
                 case SDL_SCANCODE_ESCAPE:
-                    if (mouse_look) { mouse_look = 0; SDL_SetRelativeMouseMode(SDL_FALSE); } else running = 0;
+                    if (shops_menu_open()) { shops_menu_key(0); break; }
+                    if (O.shot || O.bench_sec) { running = 0; break; }
+                    ui_open(UI_PAUSE);
                     break;
                 case SDL_SCANCODE_F3: overlay = !overlay; break;
                 case SDL_SCANCODE_TAB: free_cam = !free_cam; break;
@@ -425,6 +459,10 @@ int main(int argc, char **argv) {
                     weapons_init();
                     shops_init();
                     if (O.shot) weapons_give(WP_PISTOL, 30);
+                    char vd[1024];
+                    missions_init(util_path("data/voice/", vd, sizeof vd));
+                    ui_init(O.appdata);
+                    if (!O.shot && O.bench_sec <= 0) { ui_open(UI_MAIN); menu_started = 1; }
                     /* speler begint naast de Giveaway Bike II */
                     people_place_player(v3(-62.5f, 0.03f, 1.6f), -1.6f, WS_NORMAL, 1);
                 }
@@ -441,6 +479,42 @@ int main(int argc, char **argv) {
                 continue;
             }
         }
+
+        /* ---------------- menu-acties */
+        if (ui_pending != UA_NONE) {
+            int act = ui_pending;
+            ui_pending = UA_NONE;
+            if (act == UA_QUIT) running = 0;
+            else if (act == UA_RESUME) ui_open(UI_NONE);
+            else if (act == UA_TO_MAIN) ui_open(UI_MAIN);
+            else if (act == UA_NEW || act == UA_CONTINUE || (act >= UA_LOAD1 && act <= UA_LOAD3)) {
+                int slot = act >= UA_LOAD1 ? act - UA_LOAD1 + 1 : 0;
+                if (act == UA_CONTINUE) for (int k = 3; k >= 1; k--) if (gs_slot_exists(O.appdata, k, NULL, 0)) { slot = k; break; }
+                if (slot && gs_load(O.appdata, slot)) {
+                    weapons_import(GS.weapons, GS.ammo);
+                    missions_set_done_mask(GS.missions_done);
+                    people_set_player_style(GS.walk_style);
+                    weather_set_hour(GS.hour);
+                    weather_set(GS.weather, 1);
+                } else { gs_new(); missions_set_done_mask(0); }
+                in_veh = -1;
+                people_set_ride(0, v3(-62.5f, 0.03f, 1.6f), -1.6f, 0, 0);
+                people_place_player(v3(-62.5f, 0.03f, 1.6f), -1.6f, people_player_style(), 1);
+                ui_open(UI_NONE);
+                mouse_look = 1;
+                SDL_SetRelativeMouseMode(SDL_TRUE);
+            } else if (act >= UA_SAVE1 && act <= UA_SAVE3) {
+                weapons_export(GS.weapons, GS.ammo);
+                GS.missions_done = missions_done_mask();
+                GS.walk_style = people_player_style();
+                GS.hour = weather_hour();
+                GS.weather = weather_type();
+                gs_save(O.appdata, act - UA_SAVE1 + 1);
+                ui_open(UI_PAUSE);
+            }
+        }
+        if (ui_mode() != UI_NONE && mouse_look) { mouse_look = 0; SDL_SetRelativeMouseMode(SDL_FALSE); }
+        if (ui_mode() == UI_NONE && !mouse_look && menu_started && !O.shot && !O.bench_sec) { mouse_look = 1; SDL_SetRelativeMouseMode(SDL_TRUE); }
 
         /* ---------------- camera en tijd */
         if (O.shot) {
@@ -459,6 +533,14 @@ int main(int argc, char **argv) {
             if (s->person == 1) {   /* speler stilstaand, naar de camera gedraaid */
                 float yaw = atan2f(s->pos.x - s->at.x, s->pos.z - s->at.z);
                 people_place_player(v3(s->at.x, 0.03f, s->at.z), yaw, WS_NORMAL, 1);
+            } else if (s->person == 5) {   /* cutscene van missie 1 */
+                static int st5 = 0;
+                if (!st5) { st5 = 1; missions_debug_start(0); }
+                missions_update(0.6f, people_player_pos(), -1, 0);
+                cam_look_at(&cam, missions_view()->cam_pos, missions_view()->cam_at);
+            } else if (s->person == 6 || s->person == 7) {   /* hoofdmenu en kaart (met de stad erachter) */
+                if (ui_mode() != (s->person == 6 ? UI_MAIN : UI_MAP)) ui_open(s->person == 6 ? UI_MAIN : UI_MAP);
+                cam_look_at(&cam, v3(60, 38, -120), v3(0, 12, 0));
             } else if (s->person == 4) {   /* richten met het pistool (over de schouder) */
                 people_place_player(v3(s->at.x, 0.03f, s->at.z), 0.0f, WS_NORMAL, 1);
                 PlayerInput pin;
@@ -490,14 +572,31 @@ int main(int argc, char **argv) {
             float t = (float)((util_time() - bench_t0) / O.bench_sec);
             V3 p = path_at(t), q = path_at(t + 0.01f);
             cam_look_at(&cam, p, v3add(q, v3(0, -0.05f, 0)));
+        } else if (ui_mode() == UI_MAIN) {
+            /* hoofdmenu: de stad draait langzaam rond */
+            menu_t += dt;
+            V3 cpm = v3(sinf(menu_t * 0.05f) * 90.0f, 38.0f, -60.0f + cosf(menu_t * 0.05f) * 90.0f);
+            cam_look_at(&cam, cpm, v3(0, 12, 0));
+        } else if (ui_mode() != UI_NONE) {
+            /* pauze/kaart/settings: niets bewegen */
+        } else if (missions_view()->cutscene) {
+            cam_look_at(&cam, missions_view()->cam_pos, missions_view()->cam_at);
         } else if (in_veh >= 0) {
             const unsigned char *k = SDL_GetKeyboardState(NULL);
             DriveInput di;
             memset(&di, 0, sizeof di);
-            di.throttle = (k[SDL_SCANCODE_W] || k[SDL_SCANCODE_UP]) ? 1.0f : 0.0f;
-            di.brake = (k[SDL_SCANCODE_S] || k[SDL_SCANCODE_DOWN]) ? 1.0f : 0.0f;
-            di.steer = ((k[SDL_SCANCODE_D] || k[SDL_SCANCODE_RIGHT]) ? 1.0f : 0.0f) - ((k[SDL_SCANCODE_A] || k[SDL_SCANCODE_LEFT]) ? 1.0f : 0.0f);
-            di.handbrake = k[SDL_SCANCODE_SPACE];
+            di.throttle = (k[BIND[ACT_FWD]] || k[SDL_SCANCODE_UP]) ? 1.0f : 0.0f;
+            di.brake = (k[BIND[ACT_BACK]] || k[SDL_SCANCODE_DOWN]) ? 1.0f : 0.0f;
+            di.steer = ((k[BIND[ACT_RIGHT]] || k[SDL_SCANCODE_RIGHT]) ? 1.0f : 0.0f) - ((k[BIND[ACT_LEFT]] || k[SDL_SCANCODE_LEFT]) ? 1.0f : 0.0f);
+            di.handbrake = k[BIND[ACT_JUMP]];
+            if (pad) {   /* controller: RT gas, LT rem, linkerstick sturen, A handrem */
+                float lx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX) / 32767.0f;
+                if (fabsf(lx) > ui_deadzone()) di.steer = lx;
+                float rt = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) / 32767.0f, lt = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) / 32767.0f;
+                if (rt > 0.05f) di.throttle = rt;
+                if (lt > 0.05f) di.brake = lt;
+                di.handbrake |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A);
+            }
             di.lights_toggle = key_lights;
             di.siren_toggle = key_siren;
             vehicles_drive(in_veh, &di, dt);
@@ -512,15 +611,30 @@ int main(int argc, char **argv) {
             const unsigned char *k = SDL_GetKeyboardState(NULL);
             PlayerInput in;
             memset(&in, 0, sizeof in);
-            in.move_z = (k[SDL_SCANCODE_W] || k[SDL_SCANCODE_UP]) - (k[SDL_SCANCODE_S] || k[SDL_SCANCODE_DOWN]);
-            in.move_x = (k[SDL_SCANCODE_D] || k[SDL_SCANCODE_RIGHT]) - (k[SDL_SCANCODE_A] || k[SDL_SCANCODE_LEFT]);
-            in.run = k[SDL_SCANCODE_LSHIFT];
-            in.sprint = k[SDL_SCANCODE_LSHIFT] && k[SDL_SCANCODE_LCTRL];
-            in.jump = k[SDL_SCANCODE_SPACE];
+            in.move_z = (k[BIND[ACT_FWD]] || k[SDL_SCANCODE_UP]) - (k[BIND[ACT_BACK]] || k[SDL_SCANCODE_DOWN]);
+            in.move_x = (k[BIND[ACT_RIGHT]] || k[SDL_SCANCODE_RIGHT]) - (k[BIND[ACT_LEFT]] || k[SDL_SCANCODE_LEFT]);
+            in.run = k[BIND[ACT_RUN]];
+            in.sprint = k[BIND[ACT_RUN]] && k[BIND[ACT_SPRINT]];
+            in.jump = k[BIND[ACT_JUMP]];
+            if (pad) {   /* controller: linkerstick lopen, rechterstick kijken, A springen, B rennen */
+                float lx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX) / 32767.0f, ly = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY) / 32767.0f;
+                if (fabsf(lx) > ui_deadzone()) in.move_x += lx;
+                if (fabsf(ly) > ui_deadzone()) in.move_z -= ly;
+                float rx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX) / 32767.0f, ry = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY) / 32767.0f;
+                if (fabsf(rx) > ui_deadzone()) mdx += rx * 900.0f * dt;
+                if (fabsf(ry) > ui_deadzone()) mdy += ry * 600.0f * dt;
+                in.jump |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A);
+                in.run |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B) || SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSTICK);
+            }
+            in.look_dx = mdx;
+            in.look_dy = mdy;
             in.look_dx = mdx;
             in.look_dy = mdy;
             Uint32 mb = SDL_GetMouseState(NULL, NULL);
-            in.aim = (mb & SDL_BUTTON(SDL_BUTTON_RIGHT)) && weapons_current() >= 0;
+            int pad_aim = pad && SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 12000;
+            int pad_fire = pad && SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 12000;
+            if (pad_fire) mb |= SDL_BUTTON(SDL_BUTTON_LEFT);
+            in.aim = ((mb & SDL_BUTTON(SDL_BUTTON_RIGHT)) || pad_aim) && weapons_current() >= 0;
             in.aim_two = weapons_current() >= 0 && WEAPONS[weapons_current()].two_handed;
             if (shops_menu_open()) { in.move_x = in.move_z = 0; in.aim = 0; }
             people_update(dt, &in);
@@ -531,7 +645,14 @@ int main(int argc, char **argv) {
             people_camera(first_person, &cp, &ca);
             cam_look_at(&cam, cp, ca);
         }
-        if (O.shot || O.bench_sec > 0 || free_cam || in_veh >= 0) people_update(dt, NULL);
+        if (O.shot || O.bench_sec > 0 || free_cam || in_veh >= 0 || missions_view()->cutscene || ui_mode() == UI_MAIN) people_update(dt, NULL);
+        /* missies */
+        if (loaded && ui_mode() == UI_NONE) {
+            missions_update(dt, in_veh >= 0 ? vehicles_pos(in_veh) : people_player_pos(), in_veh, key_use);
+            const MissionView *mv = missions_view();
+            if (mv->force_player_veh >= 0 && in_veh != mv->force_player_veh) { in_veh = mv->force_player_veh; }
+            ((MissionView *)mv)->force_player_veh = -1;
+        }
         /* geluid */
         {
             V3 fwdc = v3(-sinf(cam.yaw), 0, -cosf(cam.yaw));
@@ -615,6 +736,7 @@ int main(int argc, char **argv) {
             if (nv > 512) nv = 512;
             memcpy(allp, vp, sizeof(RParticle) * (size_t)nv);
             nv += weapons_particles(allp + nv, 128);
+            nv += missions_particles(allp + nv, 160);
             int nr = shops_inside() >= 0 ? 0 : weather_rain_particles(allp + nv, 1400, rc.pos);
             r_set_particles(allp, nv + nr);
         }
@@ -633,7 +755,7 @@ int main(int argc, char **argv) {
             ms_max_acc = 0;
         }
         r_debug_readback(overlay);
-        if (!O.shot || overlay) {
+        if ((!O.shot || overlay) && ui_mode() == UI_NONE && !missions_view()->cutscene) {
             /* HUD: sterren (politie) en snelheid */
             char hud[96];
             int st = traffic_stars();
@@ -680,10 +802,44 @@ int main(int argc, char **argv) {
                 r_text((float)dw - 190, (float)dh - 50, 3.0f, hud, 240, 240, 240);
             }
         }
+        if (loaded && !O.shot && ui_mode() == UI_NONE) {
+            const MissionView *mv = missions_view();
+            if (mv->objective) r_text((float)dw * 0.5f - 300, 24, 2.2f, mv->objective, 255, 230, 120);
+            if (mv->timer > 0) { char tb[32]; snprintf(tb, sizeof tb, "%d:%02d", (int)mv->timer / 60, (int)mv->timer % 60); r_text((float)dw * 0.5f - 30, 54, 3.0f, tb, 255, 255, 255); }
+            if (mv->line) {
+                r_rect((float)dw * 0.5f - 420, (float)dh - 150, 840, 64, 0, 0, 0, 150);
+                r_text((float)dw * 0.5f - 400, (float)dh - 142, 2.0f, mv->speaker, 255, 200, 80);
+                r_text((float)dw * 0.5f - 400, (float)dh - 114, 2.2f, mv->line, 255, 255, 255);
+            }
+            if (missions_result()) r_text((float)dw * 0.5f - 260, (float)dh * 0.4f, 4.0f, missions_result(), 255, 220, 80);
+            if (!mv->cutscene) {
+                V3 mk[8];
+                int mc[8], nmk;
+                missions_markers(mk, mc, &nmk, 8);
+                V3 pp = in_veh >= 0 ? vehicles_pos(in_veh) : people_player_pos();
+                ui_minimap(dw, dh, pp, in_veh >= 0 ? vehicles_yaw(in_veh) : cam.yaw * -1.0f + SGB_PI, mk, mc, nmk);
+            }
+        }
         if (overlay) draw_overlay(win, fps, ms, ms_max, tod, load_s);
         r_overlay_flush();
+        if (loaded && ui_mode() != UI_NONE) {
+            V3 mk[8];
+            int mc[8], nmk;
+            missions_markers(mk, mc, &nmk, 8);
+            ui_draw(dw, dh, in_veh >= 0 ? vehicles_pos(in_veh) : people_player_pos(), in_veh >= 0 ? vehicles_yaw(in_veh) : 0.0f, mk, mc, nmk);
+        }
 
         /* ---------------- screenshots */
+        if (O.shot && loaded) {
+            /* menu/kaart/ondertitels ook in de shots tekenen */
+            const MissionView *mv = missions_view();
+            if (mv->line) {
+                r_rect((float)dw * 0.5f - 420, (float)dh - 150, 840, 64, 0, 0, 0, 150);
+                r_text((float)dw * 0.5f - 400, (float)dh - 142, 2.0f, mv->speaker, 255, 200, 80);
+                r_text((float)dw * 0.5f - 400, (float)dh - 114, 2.2f, mv->line, 255, 255, 255);
+                r_overlay_flush();
+            }
+        }
         if (O.shot) {
             if (++shot_frame >= 4) {
                 char sb[1200], nm[128];
@@ -691,6 +847,7 @@ int main(int argc, char **argv) {
                 snprintf(nm, sizeof nm, "shots/%s.png", SHOTS[shot_i].name);
                 save_png(appdata_file(nm, sb, sizeof sb));
                 shot_frame = 0;
+                if (ui_mode() != UI_NONE) ui_open(UI_NONE);
                 if (++shot_i >= (int)(sizeof SHOTS / sizeof SHOTS[0])) running = 0;
             }
         }
@@ -744,6 +901,7 @@ int main(int argc, char **argv) {
         free(bench_ms);
     }
 
+    if (pad) SDL_GameControllerClose(pad);
     audio_shutdown();
     r_shutdown();
     job_shutdown();
