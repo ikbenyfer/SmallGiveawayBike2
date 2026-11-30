@@ -1,7 +1,10 @@
-/* Missies van v0.1.0 met korte cutscenes in de engine (camera, ondertitels, stemmen, scherptediepte):
- *  1 EERSTE RIT    - fietskoerier (tutorial): fiets pakken, pakket ophalen, op tijd bezorgen
- *  2 STRAATRACE    - race tegen 3 tegenstanders door de checkpoints
- *  3 ACHTERVOLGING - Rico vlucht met de auto; klemrijden tot zijn auto stuk is, binnen de tijd */
+/* Verhaal in 8 missies (op volgorde open, daarna opnieuw te spelen), met korte cutscenes in de engine
+ * (camera, ondertitels, stemmen, scherptediepte) en een slotscene:
+ *  1 EERSTE RIT    - fietskoerier (tutorial)            5 NEP-POSTERS  - te voet 4 posters weghalen op tijd
+ *  2 STRAATRACE    - race tegen 3 tegenstanders         6 DE GELDWAGEN - rammen, tas pakken, politie afschudden
+ *  3 ACHTERVOLGING - Rico klemrijden                     7 DRE'S GARAGE - Jackpot's mannen tegenhouden (schieten)
+ *  4 GELDTRANSPORT - kas naar de bank, max 50% schade    8 JACKPOT      - finale: Vince Jackpot klemrijden
+ * Neergaan (gezondheid 0): wakker bij je huis, -$100, missie mislukt. */
 #ifndef SGB_MISSIONS_H
 #define SGB_MISSIONS_H
 

@@ -27,6 +27,8 @@ typedef struct {
     float flee_t, down_t, down_ang;
     V3 flee_dir;
     int is_static;
+    int hostile;          /* 1 = vijand, 2 = vijand neer */
+    float fire_t;
 } Person;
 
 static struct {
@@ -196,6 +198,31 @@ void people_update(float dt, const PlayerInput *in) {
     /* voetgangers: heen en weer over de stoep */
     for (int i = 1; i < P.n; i++) {
         Person *q = &P.p[i];
+        if (q->hostile == 1 && q->down_t <= 0) {   /* vijand: naderen tot ~11 m, dan stilstaan en schieten */
+            V3 d = v3sub(pl->pos, q->pos);
+            d.y = 0;
+            float dist = v3len(d);
+            float wy = atan2f(d.x, d.z);
+            q->yaw = wrap_pi(q->yaw + clampf(wrap_pi(wy - q->yaw), -dt * 5, dt * 5));
+            if (dist > 11.0f) {
+                V3 np = v3add(q->pos, v3scale(v3norm(d), 3.2f * dt));
+                if (!testscene_blocked(np.x, np.z, 0.3f)) { q->pos.x = np.x; q->pos.z = np.z; }
+                q->an.speed = 3.2f;
+                q->an.aim = 0;
+            } else {
+                q->an.speed = 0;
+                q->an.aim = 1;
+                q->fire_t -= dt;
+                if (q->fire_t <= 0) {
+                    q->fire_t = 1.1f + (float)(i % 5) * 0.25f;
+                    audio_shot(q->pos, 0);
+                    if (dist < 30.0f && (i * 7 + (int)(q->pos.x * 3)) % 3 != 0) gs_damage(4.0f);   /* niet elk schot raakt */
+                }
+            }
+            q->pos.y = ground_y(q->pos.x, q->pos.z);
+            anim_step(&q->an, dt);
+            continue;
+        }
         if (q->is_static && q->down_t <= 0) { q->an.speed = 0; anim_step(&q->an, dt); continue; }
         if (q->down_t > 0) {   /* aangereden: vallen, blijven liggen, opstaan */
             q->down_t -= dt;
@@ -384,11 +411,12 @@ void people_shot(int idx, V3 dir, float dmg) {
     if (idx <= 0 || idx >= P.n) return;
     Person *q = &P.p[idx];
     q->down_t = dmg > 30 ? 30.0f : 6.0f;   /* zwaar geraakt: blijft liggen */
+    if (q->hostile == 1) { q->hostile = 2; q->down_t = 1e6f; q->an.aim = 0; }
     q->is_static = 0;
     /* paniek: iedereen in de buurt rent weg */
     for (int i = 1; i < P.n; i++) {
         Person *o = &P.p[i];
-        if (o->down_t > 0) continue;
+        if (o->down_t > 0 || o->hostile) continue;
         V3 d = v3sub(o->pos, q->pos);
         d.y = 0;
         if (v3len(d) < 30.0f) {
@@ -443,6 +471,47 @@ int people_player_visible(void) { return !P.hidden && P.p[0].an.ride == 0; }
 
 V3 people_aim_dir(void) {
     return v3norm(v3(sinf(P.cam_yaw) * cosf(P.cam_pitch), sinf(P.cam_pitch), cosf(P.cam_yaw) * cosf(P.cam_pitch)));
+}
+
+int people_spawn_hostile(V3 pos, int seed) {
+    /* hergebruik een opgeruimde vijand als die er is */
+    int idx = -1;
+    for (int i = 1; i < P.n; i++) if (P.p[i].hostile == 3) { idx = i; break; }
+    if (idx < 0) {
+        if (!P.ready || P.n >= MAX_PEOPLE) return -1;
+        idx = P.n++;
+    }
+    Person *q = &P.p[idx];
+    memset(q, 0, sizeof *q);
+    unsigned rng = (unsigned)seed * 104729u + 7u;
+    q->model = (int)(rng_next(&rng) % (unsigned)P.nhum);
+    random_look(q, &rng, assets_model(P.hum[q->model])->sex);
+    q->shirt[0] = 0.05f; q->shirt[1] = 0.05f; q->shirt[2] = 0.06f;   /* Jackpot: zwart met goud */
+    q->pants[0] = 0.55f; q->pants[1] = 0.42f; q->pants[2] = 0.12f;
+    q->pos = pos;
+    q->pos.y = ground_y(pos.x, pos.z);
+    q->hostile = 1;
+    q->fire_t = 1.5f + (float)(seed % 4) * 0.4f;
+    q->an.style = WS_TOUGH;
+    return idx;
+}
+
+int people_hostiles_left(void) {
+    int n = 0;
+    for (int i = 1; i < P.n; i++) if (P.p[i].hostile == 1) n++;
+    return n;
+}
+
+void people_clear_hostiles(void) {
+    for (int i = 1; i < P.n; i++)
+        if (P.p[i].hostile == 1 || P.p[i].hostile == 2) {
+            P.p[i].hostile = 3;
+            P.p[i].is_static = 1;
+            P.p[i].down_t = 0;
+            P.p[i].down_ang = 0;
+            P.p[i].an.fall = 0;
+            P.p[i].pos = v3(1000.0f + i, 0, 1000.0f);   /* weg uit de wereld */
+        }
 }
 
 void people_spawn_static(V3 pos, float yaw, int seed) {

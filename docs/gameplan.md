@@ -57,3 +57,23 @@ Alles uit deel 1 komt terug, in veel betere kwaliteit (wens gebruiker 30-11-2026
 
 ## Open questions
 - Kokoro: stemmen lokaal maken en mp3's committen (voorstel, nog niet expliciet bevestigd; nodig vanaf mijlpaal 8).
+
+## Verhaal (v0.1.0)
+
+Je komt aan in **Big Giveaway City** en gaat klussen voor de **Giveaway Guy**, die de stad al jaren gratis spullen geeft.
+Via straatracer **Coach Dre** en **Nina** (de crew) ontdek je dat **Vince Jackpot** elke giveaway in de stad wil inpikken.
+Acht missies, op volgorde open (gedane missies zijn opnieuw te spelen):
+
+| # | Missie | Van | Wat je doet | Beloning |
+|---|---|---|---|---|
+| 1 | Eerste rit | Giveaway Guy | Fietskoerier: bestelling bij Giveaway Burger ophalen en op tijd bezorgen | $500 |
+| 2 | Straatrace | Coach Dre | Race tegen 3 rijders door de checkpoints | $1.500 |
+| 3 | Achtervolging | Nina | Rico (stal de kas) klemrijden | $2.000 |
+| 4 | Geldtransport | Nina | De kas naar de Giveaway Bank rijden, 2 sterren, max 50% schade | $3.000 |
+| 5 | Nep-posters | Giveaway Guy | Te voet 4 nep-posters van Jackpot weghalen binnen de tijd | $1.500 |
+| 6 | De geldwagen | Nina | Jackpot's geldwagen rammen, de tas pakken, 3 sterren afschudden | $8.000 |
+| 7 | Dre's garage | Coach Dre | Jackpot's mannen tegenhouden met de Hollis P9 | $4.000 |
+| 8 | Jackpot | Nina | Finale: Vince Jackpot in zijn gouden Kestrel klemrijden, daarna de slotscène | $25.000 |
+
+Neergaan (gezondheid 0): je wordt wakker bij **Jouw huis**, -$100, een lopende missie mislukt.
+Stemmen: Kokoro (lokaal, Engels); ondertitels Nederlands.

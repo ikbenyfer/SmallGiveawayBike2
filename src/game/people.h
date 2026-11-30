@@ -36,5 +36,9 @@ M4   people_player_hand_matrix(void);
 int  people_player_visible(void);
 V3   people_aim_dir(void);                    /* richting van de camera (voor schieten) */
 void people_spawn_static(V3 pos, float yaw, int seed);   /* stilstaand persoon (verkoper) */
+/* vijand: loopt naar de speler, richt en schiet (schade aan de speler); neer na een treffer */
+int  people_spawn_hostile(V3 pos, int seed);
+int  people_hostiles_left(void);
+void people_clear_hostiles(void);
 
 #endif

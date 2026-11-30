@@ -19,8 +19,8 @@ Een eerste speelbare versie: één stuk van de stad met drie missies. Nog geen v
 - **Voertuigen:** fietsen, motoren en auto's met interieur, lichten, schade (deuken, loshangende en losvallende delen, rook en vuur)
 - **Verkeer en politie:** rijstroken, verkeerslichten, afslaan en voorrang; politie met 1–3 sterren
 - **Weer en tijd:** zon, bewolkt, mist en regen; doorlopende dag en nacht
-- **Wapens en winkels:** 4 eigen wapens (Hollis P9, Vektor 45, Ranger AR, Brakk 12), kopen in winkels, een overval op de Mart, spuitgarage
-- **Missies:** 3 missies met cutscenes en ingesproken stemmen
+- **Wapens en winkels:** 4 eigen wapens (Hollis P9, Vektor 45, Ranger AR, Brakk 12); alle winkels uit deel 1: Block Arms, Giveaway Burger, Drip, Bling, Block Gym, Giveaway Mart (overval), Block Spray, Giveaway Bank (kluis), Giveaway Auto (dealer), Bike Shop, Block Customs (motor opvoeren) en je eigen huis
+- **Verhaal:** 8 missies tegen Vince Jackpot (koerier, race, achtervolging, geldtransport, posters, geldwagen, schietpartij, finale) met cutscenes, ingesproken stemmen en een slotscène
 - **Menu's:** hoofdmenu, pauze, instellingen (grafisch, geluid, toetsen), kaart en minikaart, opslaan en laden, controller
 - **Geluid:** eigen mixer met motor per toerental, banden, schoten, inslagen, sirenes, voetstappen en omgeving
 

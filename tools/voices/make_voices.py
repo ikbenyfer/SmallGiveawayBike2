@@ -14,7 +14,8 @@ KIT = os.environ.get('SGB_KOKORO', os.path.join(os.path.expanduser('~'), 'Downlo
 OUT = os.path.join(ROOT, 'assets', 'voice')
 
 # spreker -> (Kokoro-stem, snelheid)
-SPK = {'gg': ('am_eric', 1.08), 'you': ('am_liam', 1.06), 'dre': ('am_fenrir', 1.05), 'nina': ('af_nova', 1.08)}
+SPK = {'gg': ('am_eric', 1.08), 'you': ('am_liam', 1.06), 'dre': ('am_fenrir', 1.05), 'nina': ('af_nova', 1.08),
+       'vince': ('am_onyx', 0.98)}
 
 LINES = [
     ('m1_01', 'gg', "Welcome to Big Giveaway City. This is your new town."),
@@ -25,6 +26,21 @@ LINES = [
     ('m2_02', 'dre', "Take the Kestrel. Follow the checkpoints. First one home wins."),
     ('m3_01', 'nina', "Rico took the crew's cash. He's driving a red Ardent."),
     ('m3_02', 'nina', "Box him in before he leaves town. Go, go, go!"),
+    ('m4_01', 'nina', "Good work with Rico. But he wasn't working alone."),
+    ('m4_02', 'nina', "Vince Jackpot wants every giveaway in this city for himself."),
+    ('m4_03', 'nina', "Take the cash in that car to the bank. His people are after it. Don't wreck it!"),
+    ('m5_01', 'gg', "Look at this. Fake posters. Free car at Jackpot. It's all a scam."),
+    ('m5_02', 'gg', "Tear them down, on foot, before the whole city falls for it."),
+    ('m6_01', 'nina', "Jackpot's money van runs the same loop every night."),
+    ('m6_02', 'nina', "Ram it until it stops, grab the bag, and lose the cops."),
+    ('m6_03', 'you', "That money goes back to the city."),
+    ('m7_01', 'dre', "They know it was you. Jackpot is sending his boys to my garage."),
+    ('m7_02', 'dre', "Here, a Hollis P9. Hold them off!"),
+    ('m8_01', 'vince', "You're the kid with the bike? This city is mine."),
+    ('m8_02', 'nina', "He's running in his gold Kestrel. This is it. Get him!"),
+    ('end_01', 'gg', "It's over. Jackpot is locked up and the cash is back."),
+    ('end_02', 'gg', "Big Giveaway City is giving again. To everyone."),
+    ('end_03', 'you', "And me? I'm keeping the bike."),
 ]
 
 
