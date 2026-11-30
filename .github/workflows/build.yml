@@ -120,7 +120,7 @@ jobs:
           cp third_party/SDL2-2.30.9/x86_64-w64-mingw32/bin/SDL2.dll $P/
           cp -r shaders $P/
           cp assets/logo_ii.png $P/data/logo.png
-          cp -r data/textures data/models $P/data/
+          cp -r data/textures data/models $P/data/ && cp -r assets/voice $P/data/
           cp CREDITS.md $P/
           sed 's/$/\r/' tools/ci/leesmij.txt > $P/LEESMIJ.txt
           zip -qr SmallGiveawayBike2-Windows.zip $P
@@ -161,7 +161,7 @@ jobs:
             src/main.c src/core/*.c src/platform/*.c src/render/*.c src/game/*.c src/assets/*.c src/anim/*.c src/audio/*.c \
             -o build/sgb2 $(sdl2-config --libs) -lm 2>&1 | tee build/linux_compile.log
           test -x build/sgb2
-          mkdir -p build/data && cp -r shaders build/ && cp assets/logo_ii.png build/data/logo.png && cp -r data/textures data/models build/data/
+          mkdir -p build/data && cp -r shaders build/ && cp assets/logo_ii.png build/data/logo.png && cp -r data/textures data/models build/data/ && cp -r assets/voice build/data/
 
       - name: Screenshots maken
         timeout-minutes: 20
