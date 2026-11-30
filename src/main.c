@@ -27,6 +27,7 @@
 #include "game/weather.h"
 #include "game/weapons.h"
 #include "game/shops.h"
+#include "nl/nlworld.h"
 #include "game/gamestate.h"
 #include "audio/audio.h"
 #include "game/ui.h"
@@ -189,6 +190,10 @@ static const Shot SHOTS[] = {
     {"49_jackpot_casino_nacht", {-70, 6, 95}, {-105, 10, 150}, 2.0f, 0, 0, 0, 0, WX_SUNNY},
     {"50_stad_overzicht", {260, 160, -330}, {0, 0, 20}, 0.2f, 0, 0, 0, 0, WX_SUNNY},
     {"51_freebie_heights", {200, 1.8f, -60}, {200, 12, -200}, 0.0f, 0, 0, 0, 0, WX_SUNNY},
+    /* REAL NL (person 8): pos = (achter, hoogte, opzij) en at = (vooruit, hoogte, 0) t.o.v. de startplek */
+    {"52_real_nl_straat", {9, 2.2f, 0}, {25, 2.0f, 0}, 0.25f, 0, 0, 8, 0, WX_SUNNY},
+    {"53_real_nl_boven", {40, 60, 20}, {30, 0, 0}, 0.3f, 0, 0, 8, 0, WX_SUNNY},
+    {"54_real_nl_nacht", {9, 2.2f, 0}, {25, 2.0f, 0}, 2.0f, 0, 0, 8, 0, WX_SUNNY},
 };
 
 /* ------------------------------------------------------------------ overlay */
@@ -299,6 +304,9 @@ int main(int argc, char **argv) {
     cam_look_at(&cam, v3(2, 1.8f, -140), v3(0, 6, 0));
     float tod = O.tod, tod_target = O.tod;
     int loaded = 0, overlay = 0, running = 1, free_cam = 0, first_person = 0, in_veh = -1, key_lights = 0, key_siren = 0;
+    int nl_wait = 0;            /* REAL NL: wachten op de eerste tegel */
+    char nl_msg[128] = "";
+    float nl_msg_t = 0;
     int ui_pending = UA_NONE;
     int key_use = 0, key_reload = 0;
     const char *hint = NULL;
@@ -464,6 +472,7 @@ int main(int argc, char **argv) {
                     gs_new();
                     weapons_init();
                     shops_init();
+                    nl_init(O.appdata);
                     if (O.shot) weapons_give(WP_PISTOL, 30);
                     char vd[1024];
                     missions_init(util_path("data/voice/", vd, sizeof vd));
@@ -509,6 +518,21 @@ int main(int argc, char **argv) {
                 ui_open(UI_NONE);
                 mouse_look = 1;
                 SDL_SetRelativeMouseMode(SDL_TRUE);
+            } else if (act == UA_NL_START || act == UA_NL_POSTCODE) {
+                if (in_veh >= 0) { people_set_ride(0, people_player_pos(), 0, 0, 0); in_veh = -1; }
+                while (traffic_stars() > 0) traffic_clear_stars();
+                if (act == UA_NL_START) nl_begin_start(ui_nl_choice()); else nl_begin_postcode(ui_nl_postcode());
+                nl_wait = 1;
+                ui_open(UI_NONE);
+                menu_started = 1;
+                mouse_look = 1;
+                SDL_SetRelativeMouseMode(SDL_TRUE);
+            } else if (act == UA_NL_LEAVE) {
+                nl_end();
+                nl_wait = 0;
+                if (in_veh >= 0) { people_set_ride(0, people_player_pos(), 0, 0, 0); in_veh = -1; }
+                people_place_player(v3(-62.5f, 0.03f, 1.6f), -1.6f, people_player_style(), 1);
+                ui_open(UI_NONE);
             } else if (act >= UA_SAVE1 && act <= UA_SAVE3) {
                 weapons_export(GS.weapons, GS.ammo);
                 GS.missions_done = missions_done_mask();
@@ -526,6 +550,18 @@ int main(int argc, char **argv) {
         if (O.shot) {
             const Shot *s = &SHOTS[shot_i];
             cam_look_at(&cam, s->pos, s->at);
+            if (s->person == 8) {   /* REAL NL: eerst laden, dan vanaf de speler kijken */
+                if (!nl_active()) { nl_begin_start(0); nl_wait = 1; }
+                if (!nl_wait) {
+                    V3 p = people_player_pos();
+                    float y = 0;
+                    for (int k = 0; k < vehicles_count(); k++) if (v3len(v3sub(vehicles_pos(k), p)) < 5.0f) y = vehicles_yaw(k);
+                    V3 f = v3(sinf(y), 0, cosf(y)), r = v3(-cosf(y), 0, sinf(y));
+                    V3 cp = v3add(v3add(p, v3scale(f, -s->pos.x)), v3add(v3(0, s->pos.y, 0), v3scale(r, s->pos.z)));
+                    V3 ca = v3add(p, v3add(v3scale(f, s->at.x), v3(0, s->at.y, 0)));
+                    cam_look_at(&cam, cp, ca);
+                }
+            }
             if (s->veh == 2 && shot_frame == 0) {   /* schade aan de sedan op het plein */
                 static int hit_done = 0;
                 if (!hit_done) {
@@ -729,17 +765,45 @@ int main(int argc, char **argv) {
         weather_lighting(&lit);
         (void)testscene_lighting;
         int nl = 0;
+        if (nl_active()) {
+            V3 pp = in_veh >= 0 ? vehicles_pos(in_veh) : people_player_pos();
+            if (nl_wait) pp = v3(NL_OFX, 0, NL_OFZ);
+            nl_update(pp);
+            if (nl_wait) {
+                V3 sp;
+                float sy = 0;
+                const char *err = NULL;
+                int r = nl_spawn(&sp, &sy, &err);
+                if (r == 1) {
+                    nl_wait = 0;
+                    people_place_player(v3(sp.x, 0.03f, sp.z), sy, people_player_style(), 1);
+                    float col[3] = {0.12f, 0.2f, 0.38f};
+                    V3 side = v3(cosf(sy) * 3.2f, 0, -sinf(sy) * 3.2f);
+                    vehicles_spawn("veh_ardent", v3add(v3(sp.x, 0, sp.z), side), sy, col);
+                    snprintf(nl_msg, sizeof nl_msg, "REAL NL: %s", nl_place());
+                    nl_msg_t = 5.0f;
+                } else if (r < 0) {
+                    nl_wait = 0;
+                    snprintf(nl_msg, sizeof nl_msg, "REAL NL: %s", err ? err : "mislukt");
+                    nl_msg_t = 6.0f;
+                    nl_end();
+                }
+            }
+        }
+        if (nl_msg_t > 0) nl_msg_t -= dt;
         const RPointLight *lights = testscene_lights(lit.night, &nl);
         static RPointLight all_l[1024];
         memcpy(all_l, lights, sizeof(RPointLight) * (size_t)nl);
         vehicles_lights(all_l, &nl, 1024, lit.night);
         weapons_lights(all_l, &nl, 1024);
+        nl_lights(all_l, &nl, 1024, lit.night, cam.pos);
         r_set_lights(all_l, nl);
         RCamera rc;
         SDL_GL_GetDrawableSize(win, &dw, &dh);
         cam_to_render(&cam, dw, dh, &rc);
         testscene_update(&rc, r_settings()->shadow_dist);
         people_prepare(&rc);
+        nl_prepare(&rc);
         weapons_prepare();
         vehicles_prepare(&rc, lit.night);
         {
@@ -833,6 +897,22 @@ int main(int argc, char **argv) {
                 ui_minimap(dw, dh, pp, in_veh >= 0 ? vehicles_yaw(in_veh) : cam.yaw * -1.0f + SGB_PI, mk, mc, nmk);
             }
         }
+        if (loaded && ui_mode() == UI_NONE && (nl_active() || nl_msg_t > 0)) {
+            if (nl_wait) {
+                r_rect((float)dw * 0.5f - 260, (float)dh * 0.45f, 520, 60, 0, 0, 0, 170);
+                r_text((float)dw * 0.5f - 240, (float)dh * 0.45f + 18, 2.4f, "REAL NL: de kaart wordt geladen...", 255, 255, 255);
+            } else if (nl_active()) {
+                V3 pp = in_veh >= 0 ? vehicles_pos(in_veh) : people_player_pos();
+                const char *st = nl_street(pp.x, pp.z);
+                char b[160];
+                snprintf(b, sizeof b, "%s", st ? st : "");
+                r_text(20, 20, 2.4f, b, 255, 255, 255);
+                snprintf(b, sizeof b, "REAL NL  %s%s", nl_place(), nl_loading() ? "   (kaart laadt...)" : "");
+                r_text(20, 52, 1.6f, b, 200, 200, 200);
+            }
+            if (nl_msg_t > 0) r_text((float)dw * 0.5f - 260, (float)dh * 0.3f, 2.4f, nl_msg, 255, 220, 120);
+            r_overlay_flush();
+        }
         if (overlay) draw_overlay(win, fps, ms, ms_max, tod, load_s);
         r_overlay_flush();
         if (loaded && ui_mode() != UI_NONE) {
@@ -854,7 +934,10 @@ int main(int argc, char **argv) {
             }
         }
         if (O.shot) {
-            if (++shot_frame >= 4) {
+            int hold = SHOTS[shot_i].person == 8 && (nl_wait || nl_loading() > 0) && shot_frame < 1200;
+            if (hold) shot_frame++;
+            else if (shot_frame > 4) shot_frame = 3;
+            if (!hold && ++shot_frame >= 4) {
                 char sb[1200], nm[128];
                 util_mkdir(appdata_file("shots", sb, sizeof sb));
                 snprintf(nm, sizeof nm, "shots/%s.png", SHOTS[shot_i].name);

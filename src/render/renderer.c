@@ -614,6 +614,19 @@ void r_mesh_update(int mesh, const MeshData *md) {
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(Vtx) * (size_t)md->nv, md->v);
 }
 
+/* inhoud volledig vervangen (andere grootte mag): voor gestreamde kaarttegels */
+void r_mesh_replace(int mesh, const MeshData *md) {
+    if (mesh < 0 || mesh >= R.nmesh) return;
+    GMesh *m = &R.mesh[mesh];
+    glBindVertexArray(m->vao);
+    glBindBuffer(GL_ARRAY_BUFFER, m->vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(Vtx) * (size_t)(md->nv > 0 ? md->nv : 1), md->nv > 0 ? md->v : NULL, GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m->ibo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(unsigned) * (size_t)(md->ni > 0 ? md->ni : 1), md->ni > 0 ? md->idx : NULL, GL_STATIC_DRAW);
+    glBindVertexArray(0);
+    m->count = md->ni;
+}
+
 void r_mesh_set_skinned(int mesh) { if (mesh >= 0 && mesh < R.nmesh) R.mesh[mesh].skinned = 1; }
 
 #define BONE_TEX_W (R_MAX_BONES * 3)

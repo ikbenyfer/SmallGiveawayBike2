@@ -7,6 +7,7 @@
 #include "people.h"
 #include "shops.h"
 #include "roads.h"
+#include "../nl/nlworld.h"
 #include "testscene.h"
 #include <stdio.h>
 #include <string.h>
@@ -93,10 +94,17 @@ void ui_open(int m) {
     U.rebinding = -1;
 }
 
+static char nl_pc[8];
+static int nl_choice;
+int ui_nl_choice(void) { return nl_choice; }
+const char *ui_nl_postcode(void) { return nl_pc; }
+static int nl_items(void) { int n = nl_pack_starts(); return (n > 8 ? 8 : n) + 2; }   /* startpunten, postcode, terug */
+
 static int menu_count(void) {
     switch (U.mode) {
-    case UI_MAIN: return 5;
-    case UI_PAUSE: return 5;
+    case UI_MAIN: return 6;
+    case UI_PAUSE: return 6;
+    case UI_NL: return nl_items();
     case UI_SAVE: case UI_LOAD: return 4;
     case UI_SETTINGS: return U.rebinding == -2 ? ACT_COUNT + 1 : S_COUNT;
     default: return 0;
@@ -174,15 +182,24 @@ static int activate(void) {
     case UI_MAIN:
         if (U.sel == 0) return UA_CONTINUE;
         if (U.sel == 1) return UA_NEW;
-        if (U.sel == 2) { ui_open(UI_LOAD); return UA_NONE; }
-        if (U.sel == 3) { ui_open(UI_SETTINGS); return UA_NONE; }
+        if (U.sel == 2) { U.prev_mode = UI_MAIN; U.mode = UI_NL; U.sel = 0; return UA_NONE; }
+        if (U.sel == 3) { ui_open(UI_LOAD); return UA_NONE; }
+        if (U.sel == 4) { ui_open(UI_SETTINGS); return UA_NONE; }
         return UA_QUIT;
     case UI_PAUSE:
         if (U.sel == 0) return UA_RESUME;
         if (U.sel == 1) { ui_open(UI_SAVE); return UA_NONE; }
-        if (U.sel == 2) { ui_open(UI_SETTINGS); return UA_NONE; }
-        if (U.sel == 3) return UA_TO_MAIN;
+        if (U.sel == 2) { if (nl_active()) return UA_NL_LEAVE; U.prev_mode = UI_PAUSE; U.mode = UI_NL; U.sel = 0; return UA_NONE; }
+        if (U.sel == 3) { ui_open(UI_SETTINGS); return UA_NONE; }
+        if (U.sel == 4) return UA_TO_MAIN;
         return UA_QUIT;
+    case UI_NL: {
+        int ns = nl_items() - 2;
+        if (U.sel < ns) { nl_choice = U.sel; return UA_NL_START; }
+        if (U.sel == ns) return nl_pc[0] ? UA_NL_POSTCODE : UA_NONE;
+        U.mode = U.prev_mode; U.sel = 0;
+        return UA_NONE;
+    }
     case UI_SAVE:
         if (U.sel == 3) { U.mode = U.prev_mode; U.sel = 0; return UA_NONE; }
         return UA_SAVE1 + U.sel;
@@ -209,11 +226,37 @@ int ui_key(SDL_Scancode sc) {
         U.rebinding = -2;
         return UA_NONE;
     }
+    if (U.mode == UI_MAP && nl_active()) {
+        float sz = fminf(w * 0.9f, h * 0.84f), ox = (w - sz) * 0.5f, oy = h * 0.1f, sc = sz / 900.0f;
+        r_rect(0, 0, (float)w, (float)h, 10, 12, 16, 230);
+        r_rect(ox, oy, sz, sz, 34, 40, 36, 255);
+        nl_map(ox, oy, sz, sz, pl.x, pl.z, sc, 640.0f);
+        r_rect(ox + sz * 0.5f - 6, oy + sz * 0.5f - 6, 12, 12, 255, 255, 255, 255);
+        r_rect(ox + sz * 0.5f + sinf(yaw) * 14 - 3, oy + sz * 0.5f + cosf(yaw) * 14 - 3, 6, 6, 230, 60, 50, 255);   /* noorden (-z) boven */
+        char b[128];
+        snprintf(b, sizeof b, "KAART - REAL NL  %s", nl_place());
+        r_text(20, 20, 3.0f, b, 255, 255, 255);
+        r_text(20, 56, 1.8f, "wit = jij   grijs = auto   rood = fietspad   donker = voetpad   (900 m breed)   M = sluiten", 200, 200, 200);
+        r_overlay_flush();
+        return;
+    }
     if (U.mode == UI_MAP) {
         if (sc == SDL_SCANCODE_ESCAPE || sc == BIND[ACT_MAP] || sc == SDL_SCANCODE_TAB) U.mode = UI_NONE;
         return UA_NONE;
     }
     int n = menu_count();
+    if (U.mode == UI_NL && U.sel == nl_items() - 2) {   /* postcodeveld: letters en cijfers typen */
+        int l = (int)strlen(nl_pc);
+        char ch = 0;
+        if (sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z) ch = (char)('A' + (sc - SDL_SCANCODE_A));
+        else if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_9) ch = (char)('1' + (sc - SDL_SCANCODE_1));
+        else if (sc == SDL_SCANCODE_0) ch = '0';
+        else if (sc >= SDL_SCANCODE_KP_1 && sc <= SDL_SCANCODE_KP_9) ch = (char)('1' + (sc - SDL_SCANCODE_KP_1));
+        else if (sc == SDL_SCANCODE_KP_0) ch = '0';
+        if (ch) { if (l < 6) { nl_pc[l] = ch; nl_pc[l + 1] = 0; } return UA_NONE; }
+        if (sc == SDL_SCANCODE_BACKSPACE) { if (l > 0) nl_pc[l - 1] = 0; return UA_NONE; }
+    }
+    if (U.mode == UI_NL && sc == SDL_SCANCODE_ESCAPE) { U.mode = U.prev_mode; U.sel = 0; return UA_NONE; }
     switch (sc) {
     case SDL_SCANCODE_UP: case SDL_SCANCODE_W: U.sel = (U.sel + n - 1) % n; break;
     case SDL_SCANCODE_DOWN: case SDL_SCANCODE_S: U.sel = (U.sel + 1) % n; break;
@@ -242,6 +285,7 @@ int ui_mouse(int x, int y, int click, int w, int h) {
     for (int i = 0; i < n; i++) {
         float yy = item_y(i, h) - (U.mode == UI_SETTINGS ? U.sel * 0.0f : 0);
         if (U.mode == UI_SETTINGS) yy = h * 0.14f + i * 28.0f;
+        if (U.mode == UI_NL) yy = h * 0.26f + i * 34.0f;
         if (y >= yy - 4 && y < yy + 26 && x > w * 0.5f - 320 && x < w * 0.5f + 320) {
             U.sel = i;
             if (click) return activate();
@@ -263,6 +307,38 @@ static void shop_icon(float x, float y, float s, int i) {
     float ts = s / 11.0f;
     int dark = d->r * 0.3f + d->g * 0.6f + d->b * 0.1f > 0.55f;
     r_text(x - ts * 2.5f, y - ts * 3.5f, ts, d->icon, dark ? 10 : 255, dark ? 10 : 255, dark ? 10 : 255);
+}
+
+/* REAL NL op de kaart: wegen (stippen langs elk stuk) en gevels, rond (cx, cz) met schaal sc (pixels per meter) */
+static void nl_map(float ox, float oy, float sw, float sh, float cx, float cz, float sc, float radius) {
+    static float seg[6000 * 6], bld[12000 * 4];
+    int nb = nl_buildings_near(cx, cz, radius, bld, 12000);
+    for (int i = 0; i < nb; i++) {
+        float *b = bld + i * 4;
+        float len = sqrtf((b[2] - b[0]) * (b[2] - b[0]) + (b[3] - b[1]) * (b[3] - b[1])) * sc;
+        int st = (int)(len / 2.0f) + 1;
+        for (int k = 0; k <= st; k++) {
+            float t = (float)k / st;
+            float x = ox + sw * 0.5f + (b[0] + (b[2] - b[0]) * t - cx) * sc, y = oy + sh * 0.5f + (b[1] + (b[3] - b[1]) * t - cz) * sc;
+            if (x < ox || y < oy || x > ox + sw - 2 || y > oy + sh - 2) continue;
+            r_rect(x, y, 2, 2, 90, 92, 104, 255);
+        }
+    }
+    int n = nl_roads_near(cx, cz, radius, seg, 6000);
+    for (int i = 0; i < n; i++) {
+        float *s = seg + i * 6;
+        int type = (int)s[5];
+        unsigned char r = type == 1 ? 170 : (type == 2 ? 120 : 200), g = type == 1 ? 90 : (type == 2 ? 120 : 200), bl = type == 1 ? 80 : (type == 2 ? 110 : 205);
+        float wpx = fmaxf(2.0f, s[4] * sc * (type == 2 ? 0.6f : 1.0f));
+        float len = sqrtf((s[2] - s[0]) * (s[2] - s[0]) + (s[3] - s[1]) * (s[3] - s[1])) * sc;
+        int st = (int)(len / fmaxf(1.5f, wpx * 0.5f)) + 1;
+        for (int k = 0; k <= st; k++) {
+            float t = (float)k / st;
+            float x = ox + sw * 0.5f + (s[0] + (s[2] - s[0]) * t - cx) * sc, y = oy + sh * 0.5f + (s[1] + (s[3] - s[1]) * t - cz) * sc;
+            if (x < ox || y < oy || x > ox + sw - wpx || y > oy + sh - wpx) continue;
+            r_rect(x - wpx * 0.5f, y - wpx * 0.5f, wpx, wpx, r, g, bl, 255);
+        }
+    }
 }
 
 void ui_draw(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol, int nm) {
@@ -333,9 +409,30 @@ void ui_draw(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol, i
         r_overlay_flush();
         return;
     }
-    title(w, h);
-    const char *items_main[5] = {"DOORGAAN", "NIEUW SPEL", "LADEN", "SETTINGS", "AFSLUITEN"};
-    const char *items_pause[5] = {"HERVATTEN", "OPSLAAN", "SETTINGS", "HOOFDMENU", "AFSLUITEN"};
+    if (U.mode != UI_NL) title(w, h);
+    const char *items_main[6] = {"DOORGAAN", "NIEUW SPEL", "REAL NL", "LADEN", "SETTINGS", "AFSLUITEN"};
+    const char *items_pause[6] = {"HERVATTEN", "OPSLAAN", nl_active() ? "TERUG NAAR BIG GIVEAWAY CITY" : "REAL NL", "SETTINGS", "HOOFDMENU", "AFSLUITEN"};
+    if (U.mode == UI_NL) {
+        r_text(w * 0.5f - 300, h * 0.12f, 3.5f, "REAL NL", 255, 255, 255);
+        r_text(w * 0.5f - 300, h * 0.12f + 44, 1.7f, "rijd door het echte Nederland: echte straten, gebouwen en postcodes", 200, 200, 200);
+        int ns = nl_items() - 2;
+        for (int i = 0; i < ns + 2; i++) {
+            char b[96];
+            if (i < ns) snprintf(b, sizeof b, "%s", nl_pack_start_name(i));
+            else if (i == ns) snprintf(b, sizeof b, "POSTCODE:  %s%s", nl_pc, (U.sel == ns && ((SDL_GetTicks() / 400) & 1)) ? "_" : "");
+            else snprintf(b, sizeof b, "TERUG");
+            float yy = h * 0.26f + i * 34.0f;
+            if (i == U.sel) r_rect(w * 0.5f - 320, yy - 6, 640, 32, 200, 60, 40, 210);
+            r_text(w * 0.5f - 300, yy, 2.4f, b, 255, 255, 255);
+        }
+        float yb = h * 0.26f + (ns + 2) * 34.0f + 14;
+        r_text(w * 0.5f - 300, yb, 1.6f, "Heemskerk en Beverwijk zitten ingebouwd (ook zonder internet).", 190, 190, 190);
+        r_text(w * 0.5f - 300, yb + 22, 1.6f, "Andere postcodes laden van internet (3D BAG, PDOK) en worden bewaard.", 190, 190, 190);
+        r_text(w * 0.5f - 300, yb + 44, 1.4f, "Kaartdata: 3D BAG (TU Delft / 3DGI), BAG en TOP10NL (Kadaster, PDOK), CC BY 4.0", 150, 150, 150);
+        r_text(20, (float)h - 30, 1.6f, "pijltjes = kiezen, ENTER = start, typ een postcode op de postcoderegel, ESC = terug", 170, 170, 170);
+        r_overlay_flush();
+        return;
+    }
     int n = menu_count();
     for (int i = 0; i < n; i++) {
         const char *t;
@@ -363,6 +460,16 @@ void ui_draw(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol, i
 
 void ui_minimap(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol, int nm) {
     (void)w;
+    if (nl_active()) {
+        float size = 210, x0 = 16, y0 = (float)h - size - 16;
+        r_rect(x0 - 3, y0 - 3, size + 6, size + 6, 0, 0, 0, 170);
+        r_rect(x0, y0, size, size, 34, 40, 36, 225);
+        nl_map(x0, y0, size, size, pl.x, pl.z, size / 160.0f, 130.0f);
+        r_rect(x0 + size * 0.5f - 4, y0 + size * 0.5f - 4, 8, 8, 255, 255, 255, 255);
+        r_rect(x0 + size * 0.5f + sinf(yaw) * 9 - 2, y0 + size * 0.5f + cosf(yaw) * 9 - 2, 4, 4, 230, 60, 50, 255);
+        (void)marks; (void)mcol; (void)nm;
+        return;
+    }
     float size = 210, x0 = 16, y0 = (float)h - size - 16, sc = size / 160.0f;   /* 160 m breed */
     float cx = x0 + size * 0.5f, cy = y0 + size * 0.5f;
     r_rect(x0 - 3, y0 - 3, size + 6, size + 6, 0, 0, 0, 170);

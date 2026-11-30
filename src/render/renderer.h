@@ -111,6 +111,7 @@ void r_mat_leaves(int layer);   /* bladkaarten: alpha-test en wind */
 #define R_MAX_CHARS 256
 void r_mesh_set_skinned(int mesh);
 void r_mesh_update(int mesh, const MeshData *md);   /* vertices opnieuw uploaden (deuken) */
+void r_mesh_replace(int mesh, const MeshData *md);  /* alles vervangen, andere grootte mag (kaarttegels) */
 void r_set_bones(const float *rows, int nrows);   /* rows: nrows x R_MAX_BONES x 12 floats */
 void r_set_lights(const RPointLight *l, int n);
 void r_set_particles(const RParticle *p, int n);

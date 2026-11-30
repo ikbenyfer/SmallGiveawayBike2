@@ -4,6 +4,7 @@
 #include "testscene.h"
 #include "shops.h"
 #include "roads.h"
+#include "../nl/nlworld.h"
 #include "../assets/assets.h"
 #include "../core/jobs.h"
 #include "../core/log.h"
@@ -752,6 +753,7 @@ void testscene_update(const RCamera *cam, float shadow_dist) {
 int testscene_lamp_count(void) { return S.nlamps; }
 
 int testscene_blocked(float x, float z, float r) {
+    if (x > NL_OFX * 0.5f) return nl_blocked(x, z, r);   /* REAL NL ligt ver weg */
     for (int i = 0; i < S.nsolid; i++)
         if (fabsf(x - S.solid[i][0]) < S.solid[i][2] + r && fabsf(z - S.solid[i][1]) < S.solid[i][3] + r) return 1;
     for (int i = 0; i < S.nplace; i++) {
