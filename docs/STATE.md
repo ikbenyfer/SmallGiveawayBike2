@@ -1,10 +1,10 @@
 # STATE
 
 **Laatst bijgewerkt:** 2026-11-30
-**Fase:** development: mijlpaal 3 + 4 eerste versie uit (v0.0.4); volgende: mijlpaal 5 (wijk, bomen, props)
+**Fase:** development: v0.1.0 (eerste speelbare versie, alle 9 mijlpalen in een eerste versie) uitgebracht als latest
 
 ## Releases (privé repo, allemaal --latest=false)
-- v0.0.1 renderer-basis · v0.0.2 PBR + Blender-gebouwen + SSR/TAA · v0.0.4 mensen + voertuigen met schade (v0.0.3 overgeslagen: samengevoegd)
+- v0.0.1 renderer-basis · v0.0.2 PBR + Blender-gebouwen + SSR/TAA · v0.0.4 mensen + voertuigen met schade (v0.0.3 overgeslagen: samengevoegd) · v0.1.0 (latest): wijk-props, verkeer, weer, wapens, winkels, 3 missies met Kokoro-stemmen, menu's, geluid (v0.0.5-v0.0.8 samengevoegd)
 
 ## Werkwijze (gebruiker, 30-11)
 - Niets meer vragen, zelfstandig doorbouwen ("maak echt alles"). Alleen één exe-check (wincheck) per release, niet na elke wijziging.
@@ -29,6 +29,6 @@ LOW 57.3 fps (eis 60: net niet), HIGH 34.8 dag / 31.6 nacht, laden < 3.1 s.
 - CI cachet gegenereerde assets (hash van tools/texgen en tools/blender).
 
 ## Volgende stappen
-1. CI-shots 35-43 controleren (weer, winkels, richten), fouten oplossen, release v0.0.8 met één wincheck.
-2. Mijlpaal 9: 3 missies (koerier-tutorial, race, achtervolging) met cutscenes + Kokoro-stemmen, hoofdmenu met 3D-stad, pauze, SETTINGS (alle opties, toetsen vrij instellen, controller, loopstijl), kaart (M) + minimap, saveslots in het menu; geluid (motor per toerental, banden, stadsambient per tijd/weer, voetstappen per ondergrond) -> v0.1.0.
-3. Daarna: echte wijk Old Giveaway (haven/park/brug, streaming), gezichten en auto-neus verfijnen, LOW >= 60 fps.
+1. Prestaties: LOW haalde 43.8 fps in de check vóór de LOD-ronde (eis 60). Verder: schaduwcascades op LOW beperken, gebouw-LOD in de schaduw, minder lichten op LOW.
+2. Echte wijk Old Giveaway (haven, park, brug, streaming), reflectieprobes.
+3. Gezichten en auto-neus (zwarte wiggen) verfijnen, auto-interieur, ragdolls, meer animaties.
