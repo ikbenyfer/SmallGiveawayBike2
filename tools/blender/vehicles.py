@@ -160,7 +160,7 @@ def car_section(spec, u):
 
 def build_car(name, spec):
     L = spec["L"]
-    NU, NV = 64, 28
+    NU, NV = 120, 48
     # punten: rondgang per doorsnede (van onder-midden via rechts, dak, links terug)
     grid = []
     for i in range(NU + 1):

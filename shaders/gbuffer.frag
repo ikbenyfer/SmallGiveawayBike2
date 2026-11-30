@@ -283,7 +283,7 @@ void main() {
             float d = dirt * (0.6 + 0.4 * fbm(vWorld.xz * 2.0 + vWorld.y * 3.0)) * smoothstep(1.4, 0.2, vWorld.y + 0.0);
             albedo = mix(albedo, vec3(0.28, 0.25, 0.2), clamp(d, 0.0, 0.8));
             rough = mix(rough, 0.75, clamp(d * 1.3, 0.0, 1.0));
-            float scr = step(0.9 - dmg * 0.5, vnoise(vUv * vec2(40.0, 3.0) + vEmis.a)) * step(0.05, dmg);
+            float scr = step(0.985 - dmg * 0.06, vnoise(vUv * vec2(60.0, 4.0) + vEmis.a)) * step(0.2, dmg);
             albedo = mix(albedo, vec3(0.55), scr);
             rough = mix(rough, 0.5, scr);
         } else if (vm == 1) { albedo = vec3(0.012, 0.014, 0.016); rough = 0.04; }

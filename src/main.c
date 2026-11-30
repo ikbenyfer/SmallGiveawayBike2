@@ -149,12 +149,12 @@ static const Shot SHOTS[] = {
     {"22_voetgangers", {7.0f, 1.7f, -45}, {10.5f, 1.1f, 0}, 0.0f, 0},
     {"23_voetgangers_nacht", {7.0f, 1.7f, -45}, {10.5f, 1.1f, 0}, 2.0f, 0},
     {"24_speler_3e_persoon", {0, 0, 0}, {4, 0, -120}, 0.0f, 0, 0, 2},
-    {"25_auto_34", {6.0f, 1.4f, -183.0f}, {0, 0.7f, -175.0f}, 0.0f, 0, 0, 0, 1},
-    {"26_auto_interieur", {-2.2f, 1.25f, -175.6f}, {0.3f, 0.9f, -174.8f}, 0.0f, 0, 0, 0, 1},
-    {"27_auto_schade", {4.6f, 1.2f, -170.5f}, {0, 0.7f, -175.0f}, 0.0f, 0, 0, 0, 2},
-    {"28_auto_schade_nacht", {4.6f, 1.2f, -170.5f}, {0, 0.7f, -175.0f}, 2.0f, 0, 0, 0, 2},
-    {"29_alle_voertuigen", {-14.0f, 3.5f, -150.0f}, {0, 0.6f, -182.0f}, 0.0f, 0, 0, 0, 3},
-    {"30_fiets", {2.2f, 1.1f, -189.0f}, {0.0f, 0.7f, -186.0f}, 0.0f, 0, 0, 0, 3},
+    {"25_auto_34", {-65.3f, 1.4f, -4.6f}, {-70, 0.7f, 0}, 0.0f, 0, 0, 0, 1},
+    {"26_auto_interieur", {-69.6f, 1.32f, 2.3f}, {-70.3f, 0.95f, 0.0f}, 0.0f, 0, 0, 0, 1},
+    {"27_auto_schade", {-66.2f, 1.25f, 2.6f}, {-70, 0.7f, 0}, 0.0f, 0, 0, 0, 2},
+    {"28_auto_schade_nacht", {-66.2f, 1.25f, 2.6f}, {-70, 0.7f, 0}, 2.0f, 0, 0, 0, 2},
+    {"29_alle_voertuigen", {-55.0f, 3.2f, 7.0f}, {-80, 0.6f, -1.0f}, 0.0f, 0, 0, 0, 3},
+    {"30_fiets", {-61.2f, 1.1f, 2.6f}, {-63.5f, 0.7f, 0.0f}, 0.0f, 0, 0, 0, 3},
 };
 
 /* ------------------------------------------------------------------ overlay */
@@ -363,14 +363,16 @@ int main(int argc, char **argv) {
                     static const char *names[] = {"veh_ardent", "veh_volta_cab", "veh_interceptor", "veh_kestrel_gt"};
                     static const float cols[][3] = {{0.45f, 0.05f, 0.04f}, {0.85f, 0.62f, 0.05f}, {-1, -1, -1}, {0.06f, 0.12f, 0.30f},
                                                     {0.55f, 0.55f, 0.58f}, {0.08f, 0.08f, 0.09f}, {0.20f, 0.30f, 0.22f}, {0.70f, 0.68f, 0.62f}};
-                    vehicles_spawn("veh_ardent", v3(0, 0, -175), 0.0f, cols[0]);
-                    vehicles_spawn("veh_volta_cab", v3(-7.5f, 0, -182), 0.4f, cols[1]);
-                    vehicles_spawn("veh_interceptor", v3(7.5f, 0, -182), -0.4f, cols[2]);
-                    vehicles_spawn("veh_kestrel_gt", v3(-14.0f, 0, -175), 0.9f, cols[3]);
+                    /* toonbank in de dwarsstraat (x -90..-60, z = 0) */
+                    const float E = SGB_PI * 0.5f;
+                    vehicles_spawn("veh_ardent", v3(-70, 0, 0), E, cols[0]);
+                    vehicles_spawn("veh_volta_cab", v3(-77, 0, -3.2f), E, cols[1]);
+                    vehicles_spawn("veh_interceptor", v3(-84, 0, 0.5f), E, cols[2]);
+                    vehicles_spawn("veh_kestrel_gt", v3(-91, 0, -3.0f), E, cols[3]);
                     float gb[3] = {0.55f, 0.06f, 0.05f}, tr[3] = {0.1f, 0.35f, 0.55f}, mo[3] = {0.1f, 0.1f, 0.12f};
-                    vehicles_spawn("veh_giveaway", v3(0.0f, 0, -186), 1.2f, gb);
-                    vehicles_spawn("veh_trail", v3(1.6f, 0, -187), 1.4f, tr);
-                    vehicles_spawn("veh_rattler", v3(-3.5f, 0, -188), 1.0f, mo);
+                    vehicles_spawn("veh_giveaway", v3(-63.5f, 0, 0.0f), E, gb);
+                    vehicles_spawn("veh_trail", v3(-63.5f, 0, -1.6f), E, tr);
+                    vehicles_spawn("veh_rattler", v3(-64.0f, 0, 3.0f), E, mo);
                     unsigned rr = 99u;
                     for (int k = 0; k < 14; k++) {
                         int side = k & 1;
@@ -380,7 +382,7 @@ int main(int argc, char **argv) {
                                        cols[(k + 3) % 8][0] < 0 ? cols[4] : cols[(k + 3) % 8]);
                     }
                     /* speler begint naast de Giveaway Bike II */
-                    people_place_player(v3(1.2f, 0.12f, -184.0f), 3.1f, WS_NORMAL, 1);
+                    people_place_player(v3(-62.5f, 0.03f, 1.6f), -1.6f, WS_NORMAL, 1);
                 }
                 loaded = 1;
                 load_s = util_time() - t_start;
@@ -404,10 +406,10 @@ int main(int argc, char **argv) {
                 static int hit_done = 0;
                 if (!hit_done) {
                     hit_done = 1;
-                    vehicles_hit(0, v3(0.9f, 0.7f, -172.9f), v3(-1, 0, -0.2f), 1.0f);
-                    vehicles_hit(0, v3(0.0f, 0.8f, -172.6f), v3(0, -0.2f, -1), 1.3f);
-                    vehicles_hit(0, v3(-0.9f, 0.9f, -175.0f), v3(1, 0, 0), 0.9f);
-                    vehicles_hit(0, v3(0.0f, 0.9f, -172.6f), v3(0, -0.2f, -1), 1.4f);
+                    vehicles_hit(0, v3(-67.7f, 0.75f, 0.1f), v3(-1, -0.15f, 0), 1.2f);
+                    vehicles_hit(0, v3(-67.9f, 0.7f, 0.8f), v3(-1, 0, -0.35f), 1.0f);
+                    vehicles_hit(0, v3(-70.6f, 0.85f, 0.95f), v3(0, 0, -1), 0.9f);
+                    vehicles_hit(0, v3(-67.7f, 0.8f, 0.0f), v3(-1, -0.2f, 0), 1.3f);
                 }
             }
             if (s->person == 1) {   /* speler stilstaand, naar de camera gedraaid */
