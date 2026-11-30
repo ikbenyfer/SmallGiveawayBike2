@@ -336,6 +336,9 @@ void rs_preset(RSettings *s, int q) {
     static const int aa[Q_COUNT] = {AA_FXAA, AA_TAA, AA_TAA, AA_TAA, AA_TAA};
     static const int ssr[Q_COUNT] = {0, 0, 1, 1, 1};
     static const int ssrs[Q_COUNT] = {0, 0, 20, 32, 48};
+    /* HIGH en lager: intern iets kleiner renderen, TAA reconstrueert naar de schermresolutie */
+    static const float scale[Q_COUNT] = {1.0f, 0.85f, 0.85f, 1.0f, 1.0f};
+    s->res_scale = scale[q];
     s->aa = aa[q];
     s->ssr = ssr[q];
     s->ssr_steps = ssrs[q];

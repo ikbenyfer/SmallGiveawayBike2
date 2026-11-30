@@ -49,7 +49,7 @@ static void parse_args(int argc, char **argv) {
     O.width = 1600;
     O.height = 900;
     O.vsync = 1;
-    O.scale = 1.0f;
+    O.scale = -1.0f;   /* -1 = de schaal van de kwaliteit */
     O.tod = 0.0f;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *n = i + 1 < argc ? argv[i + 1] : NULL;
@@ -230,7 +230,7 @@ int main(int argc, char **argv) {
 
     RSettings rs;
     rs_preset(&rs, O.quality);
-    rs.res_scale = O.scale;
+    if (O.scale > 0) rs.res_scale = O.scale;
     rs.vsync = O.vsync;
     int dw, dh;
     SDL_GL_GetDrawableSize(win, &dw, &dh);
@@ -282,7 +282,6 @@ int main(int argc, char **argv) {
                 case SDL_SCANCODE_F5: {
                     RSettings n;
                     rs_preset(&n, (r_settings()->quality + 1) % Q_COUNT);
-                    n.res_scale = r_settings()->res_scale;
                     n.vsync = r_settings()->vsync;
                     r_apply_settings(&n);
                     log_msg("kwaliteit: %s", rs_name(n.quality));
