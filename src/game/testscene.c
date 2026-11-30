@@ -436,13 +436,13 @@ static void build_job(void *unused) {
         solid(cx, cz + 15.0f, 35.5f, 22.5f);
         for (int k = 0; k < 5; k++) {   /* gouden banden */
             RInstance *b = box(cx, 3.0f + k * 5.0f, cz - 7.1f, 70.4f, 0.5f, 0.3f, 0.9f, 0.7f, 0.2f, 0.25f, 0);
-            if (b) { b->metal = 1.0f; b->emis_color[0] = 1.0f; b->emis_color[1] = 0.7f; b->emis_color[2] = 0.2f; b->emissive = 1.5f; }
+            if (b) { b->metal = 1.0f; b->emis_color[0] = 1.0f; b->emis_color[1] = 0.55f; b->emis_color[2] = 0.08f; b->emissive = 0.35f; }
         }
         RInstance *sign = box(cx, 27.0f, cz - 5.0f, 40.0f, 6.0f, 1.0f, 0.1f, 0.1f, 0.1f, 0.3f, 0);
-        if (sign) { sign->emis_color[0] = 1.0f; sign->emis_color[1] = 0.8f; sign->emis_color[2] = 0.15f; sign->emissive = 4.0f; }
-        lamp(cx, 26.0f, cz - 12.0f, 45.0f, 1.0f, 0.75f, 0.25f, 220.0f, 1);
+        if (sign) { sign->emis_color[0] = 1.0f; sign->emis_color[1] = 0.62f; sign->emis_color[2] = 0.1f; sign->emissive = 0.9f; }
+        lamp(cx, 26.0f, cz - 12.0f, 40.0f, 1.0f, 0.65f, 0.2f, 90.0f, 1);
         RInstance *door = box(cx, 0.0f, cz - 7.3f, 10.0f, 4.0f, 0.4f, 0.9f, 0.6f, 0.2f, 0.3f, 0);
-        if (door) { door->emis_color[0] = 1.0f; door->emis_color[1] = 0.6f; door->emis_color[2] = 0.2f; door->emissive = 2.0f; }
+        if (door) { door->emis_color[0] = 1.0f; door->emis_color[1] = 0.5f; door->emis_color[2] = 0.15f; door->emissive = 0.6f; }
         for (int i = 0; i < 6; i++) lamp_post(cx - 50.0f + i * 20.0f, cz - 40.0f, 0.0f);
         for (int i = 0; i < 10; i++)   /* parkeervakken */
             box(cx - 45.0f + i * 10.0f, 0.0f, cz - 30.0f, 0.15f, 0.045f, 5.0f, 0.8f, 0.8f, 0.75f, 0.6f, 0);
