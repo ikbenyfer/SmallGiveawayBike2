@@ -177,6 +177,8 @@ void main() {
     bool skin = M.a > 0.3 && M.a < 0.7;
     float NoLr = dot(N, L);
     float NoL = max(NoLr, 0.0);
+    float NoV = max(dot(N, V), 1e-3);
+    vec3 col = vec3(0.0);
     if (skin) {
         // licht "loopt door" de huid: zachtere overgang naar schaduw, met een warme rand
         float wrap = 0.45;
@@ -185,8 +187,6 @@ void main() {
         float shw = shadow(P, N, -(uView * vec4(P, 1.0)).z, max(NoL, 0.2));
         col += diff_c * uSunColor * (sss * shw) / PI;
     }
-    float NoV = max(dot(N, V), 1e-3);
-    vec3 col = vec3(0.0);
     if (NoL > 0.0) {
         vec3 H = normalize(L + V);
         float NoH = max(dot(N, H), 0.0), VoH = max(dot(V, H), 0.0);
