@@ -40,7 +40,7 @@ static struct {
     int shadow_res, shadow_layers;
     GLuint fb_lum, t_lum;
     GLuint fb_adapt[2], t_adapt[2];
-    int adapt_idx, first_frame, instant;
+    int adapt_idx, first_frame, instant, readback;
     GLuint t_lut;
     int lut_size;
     GLuint t_splash;
@@ -524,6 +524,7 @@ void r_set_lut(const unsigned char *rgb, int size) {
 }
 
 void r_instant_adapt(int on) { R.instant = on; }
+void r_debug_readback(int on) { R.readback = on; }
 
 /* ------------------------------------------------------------------ cascades */
 static void compute_cascades(const RCamera *cam, V3 sun) {
@@ -784,11 +785,13 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     /* statistieken (belichting uitlezen kost een sync: alleen af en toe) */
     R.frame++;
     if (R.frame % 30 == 1) {
-        float lum = 0;
-        glBindFramebuffer(GL_FRAMEBUFFER, R.fb_adapt[R.adapt_idx]);
-        glReadPixels(0, 0, 1, 1, GL_RED, GL_FLOAT, &lum);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        R.stats.avg_lum = expf(lum);
+        if (R.readback) {
+            float lum = 0;
+            glBindFramebuffer(GL_FRAMEBUFFER, R.fb_adapt[R.adapt_idx]);
+            glReadPixels(0, 0, 1, 1, GL_RED, GL_FLOAT, &lum);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            R.stats.avg_lum = expf(lum);
+        }
         GLint mem[4] = {-1, 0, 0, 0};
         glGetError();
         glGetIntegerv(GL_TEXTURE_FREE_MEMORY_ATI, mem);

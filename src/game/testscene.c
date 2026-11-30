@@ -127,6 +127,7 @@ static void build_job(void *unused) {
             float zend = seg == 0 ? -150.0f : 145.0f;
             while ((dir < 0 && z > zend) || (dir > 0 && z < zend)) {
                 float w = rng_range(&rng, 14, 26), dd = rng_range(&rng, 18, 30);
+                if ((dir < 0 && z - w < zend) || (dir > 0 && z + w > zend)) break;   /* niet over het plein/de tunnel */
                 float dist = fabsf(z);
                 float h = rng_range(&rng, 12, 30) + 70.0f * expf(-dist / 60.0f) * rng_f(&rng);
                 building(&rng, s * (13.0f + dd * 0.5f), z + dir * w * 0.5f, dd, w, h);

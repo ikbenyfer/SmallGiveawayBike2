@@ -85,6 +85,7 @@ void r_set_lut(const unsigned char *rgb, int size);        /* size^3 RGB8 */
 
 void r_render(const RCamera *cam, const RLighting *lit, float dt);
 void r_instant_adapt(int on);                              /* screenshots: belichting meteen goed */
+void r_debug_readback(int on);                             /* belichting uitlezen voor F3 (kost een GPU-sync) */
 
 /* Schermvullend plaatje (laadscherm/logo). rgba mag NULL zijn (dan alleen achtergrond). */
 void r_draw_splash(const unsigned char *rgba, int w, int h, float progress);
