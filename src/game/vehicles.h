@@ -35,6 +35,7 @@ void vehicles_set_siren(int id, int on);
 V3   vehicles_velocity(int id);
 int  vehicles_particles(const RParticle **p);
 void vehicles_repair(int id, const float paint[3]);   /* BLOCK SPRAY */
+int  vehicles_tune(int id, int level);   /* BLOCK CUSTOMS: level -1 = alleen opvragen */
 float vehicles_slip(int id);           /* 0..1 zijwaarts schuiven (banden piepen) */
 float vehicles_throttle_hint(int id);   /* rook, vuur, stof */
 

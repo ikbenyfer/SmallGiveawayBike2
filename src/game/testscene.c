@@ -343,17 +343,18 @@ static void build_job(void *unused) {
     for (int i = 0; i < SH_COUNT; i++) {
         const ShopDef *d = &SHOPS[i];
         float side = sinf(d->door_yaw) < 0 ? 1.0f : -1.0f;   /* +1: winkel aan de +x-kant */
-        if (i == SH_SPRAY) {
-            /* drive-in garage aan de dwarsstraat */
-            tbox(80.0f, 0, -14.5f, 9.0f, 5.0f, 0.4f, S.m_concrete, 4);
-            tbox(75.6f, 0, -11.0f, 0.4f, 5.0f, 7.0f, S.m_concrete, 4);
-            tbox(84.4f, 0, -11.0f, 0.4f, 5.0f, 7.0f, S.m_concrete, 4);
-            tbox(80.0f, 5.0f, -11.0f, 9.2f, 0.4f, 7.4f, S.m_concrete, 4);
-            RInstance *sg = box(80.0f, 5.4f, -7.4f, 6.0f, 1.0f, 0.2f, 0.1f, 0.1f, 0.1f, 0.4f, 0);
+        if (shops_drive_in(i)) {
+            /* drive-in garage aan de dwarsstraat (open kant naar de straat) */
+            float gx = d->door.x, s = d->door.z < 0 ? -1.0f : 1.0f, z0 = d->door.z;
+            tbox(gx, 0, z0 + s * 10.5f, 9.0f, 5.0f, 0.4f, S.m_concrete, 4);
+            tbox(gx - 4.4f, 0, z0 + s * 7.0f, 0.4f, 5.0f, 7.0f, S.m_concrete, 4);
+            tbox(gx + 4.4f, 0, z0 + s * 7.0f, 0.4f, 5.0f, 7.0f, S.m_concrete, 4);
+            tbox(gx, 5.0f, z0 + s * 7.0f, 9.2f, 0.4f, 7.4f, S.m_concrete, 4);
+            RInstance *sg = box(gx, 5.4f, z0 + s * 3.4f, 6.0f, 1.0f, 0.2f, 0.1f, 0.1f, 0.1f, 0.4f, 0);
             if (sg) { sg->emis_color[0] = d->r; sg->emis_color[1] = d->g; sg->emis_color[2] = d->b; sg->emissive = 2.5f; }
-            RInstance *mk = box(80.0f, 0.03f, -4.0f, 4.0f, 0.02f, 4.0f, 0.2f, 0.2f, 0.2f, 0.5f, 0);
+            RInstance *mk = box(gx, 0.03f, z0, 4.0f, 0.02f, 4.0f, 0.2f, 0.2f, 0.2f, 0.5f, 0);
             if (mk) { mk->emis_color[0] = d->r; mk->emis_color[1] = d->g; mk->emis_color[2] = d->b; mk->emissive = 0.6f; }
-            lamp(80.0f, 4.2f, -11.0f, 9.0f, 1.0f, 0.85f, 0.95f, 40.0f, 2);
+            lamp(gx, 4.2f, z0 + s * 7.0f, 9.0f, 1.0f, 0.85f, 0.95f, 40.0f, 2);
             continue;
         }
         float fx = d->door.x + side * 0.6f;
@@ -364,7 +365,7 @@ static void build_job(void *unused) {
         lamp(fx - side * 1.2f, 3.2f, d->door.z, 6.0f, d->r, d->g, d->b, 25.0f, 2);
         /* interieur: 12 x 10 x 3,5 m */
         V3 c = d->room;
-        tbox(c.x, -0.1f, c.z, 12.0f, 0.1f, 10.0f, i == SH_MART || i == SH_BURGER ? S.m_sidewalk : m_wood, 3);
+        tbox(c.x, -0.1f, c.z, 12.0f, 0.1f, 10.0f, i == SH_MART || i == SH_BURGER || i == SH_BANK ? S.m_sidewalk : m_wood, 3);
         tbox(c.x, 3.5f, c.z, 12.0f, 0.15f, 10.0f, m_plaster, 4);
         tbox(c.x - 6.0f, 0, c.z, 0.2f, 3.5f, 10.0f, m_plaster, 4);
         tbox(c.x + 6.0f, 0, c.z, 0.2f, 3.5f, 10.0f, m_plaster, 4);
@@ -412,6 +413,24 @@ static void build_job(void *unused) {
                 M4 bar = m4_mul(m4_translate(v3(c.x - 2.5f + k * 2.5f - 0.9f, 1.1f, c.z + 2.0f)), m4_mul(m4_rot_y(0), m4_scale(v3(1.8f, 0.03f, 0.03f))));
                 add(MESH_BOX, bar, 0.6f, 0.6f, 0.6f, 0.3f, 1.0f, 0);
             }
+        if (i == SH_BANK) {   /* kluisdeur in de achterwand */
+            M4 vd = m4_trs_q(v3(c.x + 3.5f, 1.4f, c.z - 4.8f), q_axis(v3(1, 0, 0), SGB_PI * 0.5f), v3(1.2f, 0.25f, 1.2f));
+            RInstance *vt = add(MESH_CYL, vd, 0.55f, 0.56f, 0.58f, 0.25f, 1.0f, 0);
+            (void)vt;
+            tbox(c.x - 2.0f, 0, c.z + 2.0f, 2.4f, 1.0f, 0.6f, m_wood, 0);
+        }
+        if (i == SH_DEALER || i == SH_BIKES) {   /* showroomvloer met podium */
+            RInstance *pd = box(c.x, 0.0f, c.z + 2.0f, 4.5f, 0.2f, 2.5f, 0.8f, 0.8f, 0.82f, 0.15f, 0);
+            if (pd) { pd->emis_color[0] = d->r; pd->emis_color[1] = d->g; pd->emis_color[2] = d->b; pd->emissive = 0.4f; }
+        }
+        if (i == SH_HOME) {   /* bank, tafel, bed, tv */
+            tbox(c.x - 3.0f, 0, c.z + 2.5f, 2.6f, 0.75f, 0.95f, m_wood, 0);
+            box(c.x - 3.0f, 0.45f, c.z + 2.5f, 2.5f, 0.35f, 0.9f, 0.25f, 0.28f, 0.35f, 0.9f, 0);
+            tbox(c.x - 3.0f, 0, c.z + 0.6f, 1.2f, 0.45f, 0.7f, m_wood, 0);
+            box(c.x + 3.2f, 0.0f, c.z + 2.0f, 2.0f, 0.55f, 2.4f, 0.85f, 0.85f, 0.88f, 0.9f, 0);
+            RInstance *tv = box(c.x - 3.0f, 1.0f, c.z - 4.85f, 1.8f, 1.0f, 0.06f, 0.02f, 0.02f, 0.03f, 0.2f, 0);
+            if (tv) { tv->emis_color[0] = 0.2f; tv->emis_color[1] = 0.35f; tv->emis_color[2] = 0.6f; tv->emissive = 1.0f; }
+        }
         if (i == SH_DRIP)
             for (int k = 0; k < 6; k++) {
                 float col[3] = {rng_f(&r2), rng_f(&r2), rng_f(&r2)};
@@ -534,7 +553,7 @@ int testscene_blocked(float x, float z, float r) {
     }
     /* winkelinterieurs: muren en toonbank */
     for (int i = 0; i < SH_COUNT; i++) {
-        if (i == SH_SPRAY) continue;
+        if (shops_drive_in(i)) continue;
         V3 c = SHOPS[i].room;
         float dx = fabsf(x - c.x), dz = z - c.z;
         if (dx < 7.0f && fabsf(dz) < 6.0f) {

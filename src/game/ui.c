@@ -254,6 +254,16 @@ static void title(int w, int h) {
     r_text(w * 0.5f - 160, h * 0.12f + 52, 2.0f, "BIG GIVEAWAY CITY", 230, 80, 60);
 }
 
+/* winkelicoon: zwarte rand, vlak in de huiskleur, letter */
+static void shop_icon(float x, float y, float s, int i) {
+    const ShopDef *d = &SHOPS[i];
+    r_rect(x - s * 0.5f - 2, y - s * 0.5f - 2, s + 4, s + 4, 0, 0, 0, 230);
+    r_rect(x - s * 0.5f, y - s * 0.5f, s, s, (Uint8)(d->r * 255), (Uint8)(d->g * 255), (Uint8)(d->b * 255), 255);
+    float ts = s / 11.0f;
+    int dark = d->r * 0.3f + d->g * 0.6f + d->b * 0.1f > 0.55f;
+    r_text(x - ts * 2.5f, y - ts * 3.5f, ts, d->icon, dark ? 10 : 255, dark ? 10 : 255, dark ? 10 : 255);
+}
+
 void ui_draw(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol, int nm) {
     if (U.mode == UI_NONE) return;
     if (U.mode == UI_MAP) {
@@ -266,15 +276,20 @@ void ui_draw(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol, i
         r_rect(cx - 160 * sc, cy - 8 * sc, 320 * sc, 16 * sc, 70, 70, 75, 255);          /* dwarsstraat */
         r_rect(cx - 8 * sc, cy - 175 * sc, 16 * sc, 520 * sc * 0.5f + 90 * sc, 70, 70, 75, 255);
         for (int i = 0; i < nf; i++)
-            r_rect(cx + (fp[i * 4] - fp[i * 4 + 2]) * sc, cy - (fp[i * 4 + 1] + fp[i * 4 + 3]) * sc, fp[i * 4 + 2] * 2 * sc, fp[i * 4 + 3] * 2 * sc, 40, 44, 52, 255);
-        for (int i = 0; i < SH_COUNT; i++)
-            r_rect(cx + SHOPS[i].door.x * sc - 5, cy - SHOPS[i].door.z * sc - 5, 10, 10, (Uint8)(SHOPS[i].r * 255), (Uint8)(SHOPS[i].g * 255), (Uint8)(SHOPS[i].b * 255), 255);
+            r_rect(cx - (fp[i * 4] + fp[i * 4 + 2]) * sc, cy - (fp[i * 4 + 1] + fp[i * 4 + 3]) * sc, fp[i * 4 + 2] * 2 * sc, fp[i * 4 + 3] * 2 * sc, 40, 44, 52, 255);
+        for (int i = 0; i < SH_COUNT; i++) {
+            float sx = cx - SHOPS[i].door.x * sc, sy = cy - SHOPS[i].door.z * sc;
+            shop_icon(sx, sy, 22.0f, i);
+            int left = SHOPS[i].door.x > 0;   /* +x ligt links op de kaart: naam naar buiten */
+            float tw = (float)strlen(SHOPS[i].name) * 1.5f * 6.0f;
+            r_text(left ? sx - 16 - tw : sx + 16, sy - 6, 1.5f, SHOPS[i].name, 235, 235, 235);
+        }
         for (int i = 0; i < nm; i++)
-            r_rect(cx + marks[i].x * sc - 7, cy - marks[i].z * sc - 7, 14, 14, 255, mcol[i] == 1 ? 210 : 120, 40, 255);
-        r_rect(cx + pl.x * sc - 6, cy - pl.z * sc - 6, 12, 12, 255, 255, 255, 255);
-        r_rect(cx + (pl.x + sinf(yaw) * 6) * sc - 3, cy - (pl.z + cosf(yaw) * 6) * sc - 3, 6, 6, 230, 60, 50, 255);
+            r_rect(cx - marks[i].x * sc - 7, cy - marks[i].z * sc - 7, 14, 14, 255, mcol[i] == 1 ? 210 : 120, 40, 255);
+        r_rect(cx - pl.x * sc - 6, cy - pl.z * sc - 6, 12, 12, 255, 255, 255, 255);
+        r_rect(cx - (pl.x + sinf(yaw) * 6) * sc - 3, cy - (pl.z + cosf(yaw) * 6) * sc - 3, 6, 6, 230, 60, 50, 255);
         r_text(20, 20, 3.0f, "KAART - OLD GIVEAWAY", 255, 255, 255);
-        r_text(20, 56, 1.8f, "wit = jij   geel = missie   gekleurd = winkels   M = sluiten", 200, 200, 200);
+        r_text(20, 56, 1.8f, "wit = jij   geel = missie   letters = winkels   M = sluiten", 200, 200, 200);
         r_overlay_flush();
         return;
     }
@@ -339,7 +354,7 @@ void ui_minimap(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol
     float cx = x0 + size * 0.5f, cy = y0 + size * 0.5f;
     r_rect(x0 - 3, y0 - 3, size + 6, size + 6, 0, 0, 0, 170);
     r_rect(x0, y0, size, size, 26, 30, 36, 220);
-#define MX(q_) (cx + ((q_) - pl.x) * sc)
+#define MX(q_) (cx - ((q_) - pl.x) * sc)
 #define MZ(q_) (cy - ((q_) - pl.z) * sc)
 #define CLIPR(x, y, ww, hh, r, g, b) do { float ax = fmaxf(x, x0), ay = fmaxf(y, y0), bx = fminf((x) + (ww), x0 + size), by = fminf((y) + (hh), y0 + size); \
     if (bx > ax && by > ay) r_rect(ax, ay, bx - ax, by - ay, r, g, b, 255); } while (0)
@@ -347,13 +362,17 @@ void ui_minimap(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol
     CLIPR(MX(-8), MZ(340), 16 * sc, 520 * sc, 75, 75, 80);
     float fp[1024 * 4];
     int nf = testscene_footprints(fp, 1024);
-    for (int i = 0; i < nf; i++) CLIPR(MX(fp[i * 4] - fp[i * 4 + 2]), MZ(fp[i * 4 + 1] + fp[i * 4 + 3]), fp[i * 4 + 2] * 2 * sc, fp[i * 4 + 3] * 2 * sc, 48, 52, 62);
+    for (int i = 0; i < nf; i++) CLIPR(MX(fp[i * 4] + fp[i * 4 + 2]), MZ(fp[i * 4 + 1] + fp[i * 4 + 3]), fp[i * 4 + 2] * 2 * sc, fp[i * 4 + 3] * 2 * sc, 48, 52, 62);
     for (int i = 0; i < nm; i++) {
         float mx = clampf(MX(marks[i].x), x0 + 4, x0 + size - 10), mz = clampf(MZ(marks[i].z), y0 + 4, y0 + size - 10);
         r_rect(mx - 4, mz - 4, 9, 9, 255, mcol[i] == 1 ? 210 : 120, 40, 255);
     }
+    for (int i = 0; i < SH_COUNT; i++) {   /* alle winkels, aan de rand als ze buiten beeld zijn */
+        float mx = clampf(MX(SHOPS[i].door.x), x0 + 9, x0 + size - 9), mz = clampf(MZ(SHOPS[i].door.z), y0 + 9, y0 + size - 9);
+        shop_icon(mx, mz, 16.0f, i);
+    }
     r_rect(cx - 4, cy - 4, 8, 8, 255, 255, 255, 255);
-    r_rect(cx + sinf(yaw) * 9 - 2, cy - cosf(yaw) * 9 - 2, 4, 4, 230, 60, 50, 255);
+    r_rect(cx - sinf(yaw) * 9 - 2, cy - cosf(yaw) * 9 - 2, 4, 4, 230, 60, 50, 255);
 #undef CLIPR
 #undef MX
 #undef MZ

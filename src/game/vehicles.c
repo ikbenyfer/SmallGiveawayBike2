@@ -16,6 +16,7 @@ typedef struct {
     int model, alive;
     V3 pos, vel;
     float yaw, yaw_rate, steer, wheel_rot, pitch, roll, lean, accel;
+    int tune;                          /* BLOCK CUSTOMS 0..3 */
     float paint[3], dirt, damage, engine;
     int lights, brake_on, siren, ind;
     int priv;                         /* -1 of index in het privé-pakket (eigen meshes voor deuken) */
@@ -309,6 +310,8 @@ void vehicles_drive(int id, const DriveInput *in, float dt) {
     float top = bike ? 11.0f : (car ? (strstr(m->name, "kestrel") ? 68.0f : 52.0f) : 58.0f);
     float acc_max = bike ? 3.5f : (car ? (strstr(m->name, "kestrel") ? 9.5f : 7.0f) : 8.5f);
     float eng = clampf(v->engine + 0.4f, 0.15f, 1.0f);
+    top *= 1.0f + 0.08f * v->tune;
+    acc_max *= 1.0f + 0.15f * v->tune;
     float a = 0;
     v->brake_on = 0;
     if (in->throttle > 0.05f) a += in->throttle * acc_max * eng * (1.0f - clampf(vf / top, 0, 1)) * (vf < -0.5f ? 2.5f : 1.0f);
@@ -597,6 +600,12 @@ void vehicles_camera(int id, V3 *pos, V3 *at) {
 
 V3 vehicles_pos(int id) { return VS.v[id].pos; }
 float vehicles_yaw(int id) { return VS.v[id].yaw; }
+int vehicles_tune(int id, int level) {
+    if (id < 0 || id >= VS.n) return 0;
+    if (level >= 0) VS.v[id].tune = level > 3 ? 3 : level;
+    return VS.v[id].tune;
+}
+
 float vehicles_speed(int id) { return v3dot(VS.v[id].vel, fwd_of(VS.v[id].yaw)); }
 const char *vehicles_type(int id) { return M(&VS.v[id])->vtype; }
 float vehicles_damage(int id) { return VS.v[id].damage; }

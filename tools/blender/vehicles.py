@@ -49,7 +49,7 @@ class MB:
         X, Y, Z = Vector((h.x, 0, 0)), Vector((0, h.y, 0)), Vector((0, 0, h.z))
         corners = [c + sx * X + sy * Y + sz * Z for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
         q = lambda a, b, cc, d: self.face([corners[a], corners[b], corners[cc], corners[d]], name, smooth)
-        q(0, 2, 3, 1); q(4, 5, 7, 6); q(0, 1, 5, 4); q(2, 6, 7, 3); q(0, 4, 6, 2); q(1, 3, 7, 5)
+        q(0, 1, 3, 2); q(4, 6, 7, 5); q(0, 4, 5, 1); q(2, 3, 7, 6); q(0, 2, 6, 4); q(1, 5, 7, 3)   # normalen naar buiten
 
     def lathe(self, profile, center, axis, seg, name, smooth=True, spoke=None):
         """Draaivorm rond 'axis' (genormaliseerd) door 'center'; profile = [(radius, offset langs as)]."""
@@ -73,7 +73,7 @@ class MB:
         d = b - a
         self.lathe([(r, 0.0), (r, d.length)], a, d, seg, name)
 
-    def build(self, name):
+    def build(self, name, recalc=True):
         me = bpy.data.meshes.new(name)
         bm = bmesh.new()
         vs = [bm.verts.new(p) for p in self.v]
@@ -85,7 +85,8 @@ class MB:
             fc.material_index = mi
             fc.smooth = sm
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if recalc:   # alleen voor gesloten vormen: op open stukken gokt Blender soms verkeerd (zwarte wiggen)
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         uv = bm.loops.layers.uv.new("UVMap")
         for fc in bm.faces:
             n = fc.normal
@@ -224,18 +225,18 @@ def build_car(name, spec):
             t = (grid[i][k][1] + grid[i][k + 1][1]) * 0.5
             c = sum(q, Vector()) / 4
             part, m = "SHELL", "carpaint"
-            win_side = r0 + 0.012 < u < r1 - 0.012 and 0.585 < t < 0.785
+            win_side = hood + 0.03 < u < r1 - 0.012 and 0.585 < t < 0.785
             win_front = hood + 0.012 < u < r0 - 0.004 and t > 0.835
             win_rear = r1 + 0.006 < u < deck - 0.012 and t > 0.835
             if bpil is not None and abs(u - bpil) < 0.009:
                 win_side = False
-            if spec["extra"] == "sport" and r0 + 0.012 < u < deck - 0.03 and 0.585 < t < 0.785:
+            if spec["extra"] == "sport" and hood + 0.03 < u < deck - 0.03 and 0.585 < t < 0.785:
                 win_side = u < r1 + 0.08          # klein zijruitje achter
             if win_side or win_front or win_rear:
                 part, m = "GLASS", "glass_car"
             else:
                 # raamlijsten en stijlen zwart
-                frame = (r0 - 0.01 < u < r1 + 0.01 and (0.56 < t < 0.585 or 0.785 < t < 0.81)) or \
+                frame = (hood + 0.015 < u < r1 + 0.01 and (0.56 < t < 0.585 or 0.785 < t < 0.81)) or \n                        (hood + 0.012 < u < hood + 0.03 and 0.56 < t < 0.81) or \
                         (bpil is not None and abs(u - bpil) < 0.009 and 0.56 < t < 0.81)
                 if frame:
                     m = "plastic_black"
@@ -265,7 +266,7 @@ def build_car(name, spec):
         ring = [g[0] for g in grid[i]]
         cen = sum(ring, Vector()) / len(ring)
         for k in range(NV):
-            pmb(nm).face([cen, ring[k + 1], ring[k]] if i == 0 else [cen, ring[k], ring[k + 1]], "carpaint", smooth=False)
+            pmb(nm).face([cen, ring[k], ring[k + 1]] if i == 0 else [cen, ring[k + 1], ring[k]], "carpaint", smooth=False)
     bot_f, belt_f0, top_f, hw_f = car_profile(spec, 0.02)
     belt_f = top_f - 0.02                     # lampen net onder de neusrand
     yf = -L / 2
@@ -273,8 +274,8 @@ def build_car(name, spec):
     for sx in (-1, 1):
         lx = sx * (hw_f - 0.27)
         f = pmb("BUMPER_F")
-        f.box((lx, yf + 0.045, belt_f - 0.07), (0.36, 0.09, 0.11), "light_head")
-        f.box((lx + sx * 0.2, yf + 0.06, belt_f - 0.07), (0.06, 0.08, 0.1), "light_ind")
+        f.box((lx, yf + 0.0, belt_f - 0.075), (0.38, 0.09, 0.13), "light_head")
+        f.box((lx + sx * 0.22, yf + 0.01, belt_f - 0.075), (0.06, 0.08, 0.12), "light_ind")
         f.box((sx * (hw_f - 0.25), yf + 0.03, bot_f + 0.15), (0.16, 0.05, 0.06), "light_head")
     pmb("BUMPER_F").box((0, yf + 0.02, belt_f - 0.15), (0.78 if spec["extra"] != "sport" else 0.6, 0.05, 0.15), "plastic_black")
     pmb("BUMPER_F").box((0, yf + 0.015, bot_f + 0.12), (0.9, 0.04, 0.09), "plastic_black")
@@ -283,7 +284,7 @@ def build_car(name, spec):
     yr = L / 2
     for sx in (-1, 1):
         r = pmb("BUMPER_R")
-        r.box((sx * (hw_r - 0.2), yr - 0.04, belt_r - 0.04), (0.34, 0.08, 0.12), "light_tail")
+        r.box((sx * (hw_r - 0.2), yr - 0.0, belt_r - 0.04), (0.36, 0.08, 0.13), "light_tail")
         r.box((sx * (hw_r - 0.42), yr - 0.04, belt_r - 0.04), (0.08, 0.07, 0.1), "light_ind")
         r.box((sx * 0.35, yr + 0.0, bot_r + 0.08), (0.08, 0.1, 0.06), "chrome")      # uitlaat
     pmb("TRUNK").box((0, yr + 0.0, belt_r - 0.12), (0.52, 0.012, 0.11), "plate")
@@ -346,7 +347,7 @@ def build_car(name, spec):
             pmb("SHELL").box((sx * (car_profile(spec, ru - 0.12)[3] + 0.0), -L / 2 + (ru - 0.12) * L, 0.55), (0.03, 0.3, 0.12), "plastic_black")
     objs = {}
     for pname, mb in parts.items():
-        ob = mb.build(pname)
+        ob = mb.build(pname, recalc=(pname == "INTERIOR"))
         if pname.startswith(("HOOD", "TRUNK", "DOOR", "BUMPER")):
             cen = sum((v.co for v in ob.data.vertices), Vector()) / max(1, len(ob.data.vertices))
             for v in ob.data.vertices:
@@ -364,7 +365,7 @@ def build_car(name, spec):
             t = grid[i][k + 1][1]
             win = 0.585 < t < 0.785 and r0 < u < r1 or (t > 0.835 and (hood < u < r0 or r1 < u < deck))
             lod.face(q, "glass_car" if win else "carpaint")
-    lod.build("SHELL_LOD1")
+    lod.build("SHELL_LOD1", recalc=False)
     return objs
 
 

@@ -600,6 +600,7 @@ int main(int argc, char **argv) {
             }
             di.lights_toggle = key_lights;
             di.siren_toggle = key_siren;
+            di.steer = -di.steer;   /* positieve stuurhoek = links in de voertuigfysica; toets/stick rechts = rechts */
             vehicles_drive(in_veh, &di, dt);
             V3 cp, ca;
             vehicles_camera(in_veh, &cp, &ca);
@@ -677,6 +678,7 @@ int main(int argc, char **argv) {
             audio_siren(traffic_stars() > 0);
         }
         hint = shops_update(dt, in_veh >= 0 ? vehicles_pos(in_veh) : people_player_pos(), key_use, in_veh >= 0, in_veh);
+        if (shops_take_save_request()) ui_open(UI_SAVE);
         key_lights = key_siren = key_use = key_reload = 0;
         {
             static float clock = 0;
