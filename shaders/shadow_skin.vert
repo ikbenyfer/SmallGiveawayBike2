@@ -9,6 +9,8 @@ layout(location = 13) in vec4 aJoints;
 layout(location = 14) in vec4 aWeights;
 uniform mat4 uViewProj;
 uniform sampler2D uBones;
+out vec2 vUv;
+flat out int vLeaf;
 
 mat4 bone(int row, int b) {
     vec4 r0 = texelFetch(uBones, ivec2(b * 3, row), 0);
@@ -21,5 +23,7 @@ void main() {
     int row = int(iEmisSeed.a + 0.5);
     mat4 S = bone(row, int(aJoints.x + 0.5)) * aWeights.x + bone(row, int(aJoints.y + 0.5)) * aWeights.y +
              bone(row, int(aJoints.z + 0.5)) * aWeights.z + bone(row, int(aJoints.w + 0.5)) * aWeights.w;
+    vUv = vec2(0.0);
+    vLeaf = 0;
     gl_Position = uViewProj * (mat4(iM0, iM1, iM2, iM3) * S * vec4(aPos, 1.0));
 }

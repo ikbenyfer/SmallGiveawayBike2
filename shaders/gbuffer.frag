@@ -21,6 +21,7 @@ uniform float uTile[64];
 uniform int uGlassLayer;
 uniform int uHasMats;
 uniform int uHairLayer;
+uniform int uLeafLayer;
 uniform ivec4 uClothLayers;   // huid, katoen, denim, leer
 
 layout(location = 0) out vec4 oAlbedo;   // rgb albedo, a = materiaal-AO
@@ -258,7 +259,7 @@ void main() {
             metal = 0.0;
             ao = 0.85;
         }
-    } else if (pat == 8 && vLayer > 969.5 && vLayer < 990.0) {
+    } else if ((pat == 8 || pat == 9) && vLayer > 969.5 && vLayer < 991.0) {
     // ------------------------------------------------ voertuigen (patroon 8)
     // instantie: albedo = lakkleur (r < 0: politie zwart/wit), rough = vuil, metal = schade,
     // emissive = lichtbits (1 koplampen, 2 remmen, 4 knipper links, 8 knipper rechts, 16 zwaailicht)
@@ -294,6 +295,10 @@ void main() {
         else if (vm == 6) { albedo = vec3(0.7); rough = 0.05; emis = headl ? vec3(9.0, 8.5, 7.5) : vec3(0.0); }
         else if (vm == 7) { albedo = vec3(0.35, 0.02, 0.02); rough = 0.1; emis = vec3(1.0, 0.03, 0.02) * ((headl ? 1.2 : 0.0) + (brake ? 5.0 : 0.0)); }
         else if (vm == 8) { albedo = vec3(0.6, 0.3, 0.02); rough = 0.1; emis = vec3(1.0, 0.45, 0.02) * 6.0 * blink * ((indl || indr) ? 1.0 : 0.0); }
+        else if (vm == 9 && pat == 9) {   // verkeerslicht rood (cyclus: groen 45%, oranje 10%, rood 45%)
+            float ph = fract(uTime / 24.0 + vEmis.a * 0.37);
+            albedo = vec3(0.2, 0.01, 0.01); rough = 0.1; emis = ph > 0.55 ? vec3(10.0, 0.4, 0.2) : vec3(0.05, 0.0, 0.0);
+        }
         else if (vm == 9) { albedo = vec3(0.4, 0.02, 0.02); rough = 0.1; emis = siren ? vec3(12.0, 0.2, 0.1) * blink : vec3(0.0); }
         else if (vm == 10) { albedo = vec3(0.02, 0.05, 0.4); rough = 0.1; emis = siren ? vec3(0.1, 0.3, 14.0) * (1.0 - blink) : vec3(0.0); }
         else if (vm == 11) { albedo = vec3(0.9, 0.8, 0.3); rough = 0.3; emis = vec3(1.0, 0.85, 0.35) * (0.4 + 2.0 * uNight); }
@@ -302,6 +307,9 @@ void main() {
         else if (vm == 14) { albedo = vec3(0.5); metal = 1.0; rough = 0.35; }
         else if (vm == 15) { albedo = vec3(0.5, 0.05, 0.03); rough = 0.35; }
         else if (vm == 16) { albedo = vec3(0.55, 0.05, 0.04); rough = 0.5; }
+        else if (vm == 18) { albedo = vec3(0.8, 0.78, 0.7); rough = 0.1; emis = vec3(1.0, 0.78, 0.5) * 9.0 * uNight; }
+        else if (vm == 19) { float ph = fract(uTime / 24.0 + vEmis.a * 0.37); albedo = vec3(0.25, 0.12, 0.0); rough = 0.1; emis = (ph > 0.45 && ph <= 0.55) ? vec3(10.0, 5.0, 0.3) : vec3(0.04, 0.02, 0.0); }
+        else if (vm == 20) { float ph = fract(uTime / 24.0 + vEmis.a * 0.37); albedo = vec3(0.0, 0.15, 0.06); rough = 0.1; emis = ph <= 0.45 ? vec3(0.3, 9.0, 4.0) : vec3(0.0, 0.04, 0.02); }
         else { albedo = vec3(0.25); metal = 0.8; rough = 0.45; }
     } else if (window) {
         float lit;
@@ -319,6 +327,7 @@ void main() {
     } else if (!human && layer >= 0 && uHasMats != 0) {
         vec3 tc = vec3(uv / uTile[layer], float(layer));
         vec4 A = texture(uMatA, tc);
+        if (layer == uLeafLayer && A.a < 0.5) discard;
         vec3 nm = texture(uMatN, tc).rgb * 2.0 - 1.0;
         vec3 M = texture(uMatM, tc).rgb;
         // detail-normal dichtbij (verdwijnt op afstand)

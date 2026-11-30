@@ -149,7 +149,7 @@ static void add_tangents(MeshData *md, int v0) {
 static int vehicle_mat(const char *n) {
     static const char *VM[] = {"carpaint", "glass_car", "chrome", "rubber", "plastic_black", "interior", "light_head",
                                "light_tail", "light_ind", "light_red", "light_blue", "light_taxi", "plate", "rim_dark",
-                               "disc", "caliper", "giveaway_box", "metal_engine"};
+                               "disc", "caliper", "giveaway_box", "metal_engine", "lamp_glass", "light_amber", "light_green"};
     for (int q = 0; q < (int)(sizeof VM / sizeof VM[0]); q++)
         if (strcmp(n, VM[q]) == 0) return q;
     return -1;
@@ -321,6 +321,16 @@ void assets_start(int quality) {
         }
         free(txt);
     } else log_msg("data/models/buildings.txt ontbreekt: geen gebouwen");
+    txt = util_read_file(util_path("data/models/props.txt", p, sizeof p), NULL);
+    if (txt) {
+        char *line = strtok(txt, "\n");
+        while (line && A.nmodel < ASSET_MAX_MODELS) {
+            ModelJob *mj = &A.mj[A.nmodel];
+            if (sscanf(line, "%47s", mj->name) == 1) A.nmodel++;
+            line = strtok(NULL, "\n");
+        }
+        free(txt);
+    }
     txt = util_read_file(util_path("data/models/humans.txt", p, sizeof p), NULL);
     if (txt) {
         char *line = strtok(txt, "\n");
@@ -394,6 +404,7 @@ int assets_upload_step(void) {
             for (int i = 0; i < A.nmat; i++) tiles[i] = A.mat[i].tile > 0 ? A.mat[i].tile : 1.0f;
             r_mat_finish(tiles, A.nmat, assets_material("glass"));
             r_mat_special(assets_material("hair"), assets_material("skin"), assets_material("cotton"), assets_material("denim"), assets_material("leather"));
+            r_mat_leaves(assets_material("leaves"));
         }
     }
     if (A.mats_done < A.nmat) return 0;

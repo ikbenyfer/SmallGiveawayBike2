@@ -160,7 +160,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" glxinfo -B | grep -i "version\|renderer" || true
           xvfb-run -a -s "-screen 0 1280x720x24" build/sgb2 --appdata "$PWD/out" --size 1280x720 --quality high --shot all
           ls -la out/shots
-          test "$(ls out/shots/*.png | wc -l)" -ge 30
+          test "$(ls out/shots/*.png | wc -l)" -ge 34
           if grep -i "fout\|ontbreekt\|onvolledig" out/log.txt; then exit 1; fi
 
       - name: Korte bench (alleen controle; llvmpipe is software, geen echte fps)

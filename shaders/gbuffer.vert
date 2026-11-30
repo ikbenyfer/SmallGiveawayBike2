@@ -14,6 +14,8 @@ layout(location = 11) in float aMat;
 layout(location = 12) in vec2 aUv1;
 
 uniform mat4 uViewProj;
+uniform int uLeafLayer;
+uniform float uTime;
 
 out vec3 vWorld;
 out vec3 vNormal;
@@ -28,6 +30,10 @@ flat out float vLayer;
 void main() {
     mat4 M = mat4(iM0, iM1, iM2, iM3);
     vec4 w = M * vec4(aPos, 1.0);
+    if (uLeafLayer >= 0 && int(aMat + 0.5) == uLeafLayer) {   // bladeren bewegen in de wind (meer naar boven)
+        float h = clamp(aPos.y * 0.15, 0.0, 1.0);
+        w.xyz += vec3(sin(uTime * 1.7 + w.x * 0.35 + w.z * 0.2), 0.3 * sin(uTime * 2.3 + w.y), cos(uTime * 1.3 + w.z * 0.3)) * 0.045 * h;
+    }
     vec3 sc = vec3(dot(iM0.xyz, iM0.xyz), dot(iM1.xyz, iM1.xyz), dot(iM2.xyz, iM2.xyz));
     vNormal = normalize(mat3(M) * (aNormal / sc));
     vTangent = vec4(normalize(mat3(M) * aTangent.xyz), aTangent.w);

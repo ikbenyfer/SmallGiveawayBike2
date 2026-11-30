@@ -64,7 +64,7 @@ static struct {
     int nbatch;
 
     GLuint t_mat_a, t_mat_n, t_mat_m, t_detail, t_dummy_arr;
-    int mat_layers, mat_size, glass_layer, aniso, hair_layer;
+    int mat_layers, mat_size, glass_layer, aniso, hair_layer, leaf_layer;
     int cloth_layers[4];
     float mat_tile[64];
 
@@ -681,8 +681,11 @@ void r_mat_layer(int layer, const unsigned char *a, const unsigned char *n, cons
 
 void r_mat_special(int hair, int skin, int cotton, int denim, int leather) {
     R.hair_layer = hair;
+    R.leaf_layer = -1;
     R.cloth_layers[0] = skin; R.cloth_layers[1] = cotton; R.cloth_layers[2] = denim; R.cloth_layers[3] = leather;
 }
+
+void r_mat_leaves(int layer) { R.leaf_layer = layer; }
 
 void r_mat_finish(const float *tiles, int n, int glass_layer) {
     GLuint tex[3] = {R.t_mat_a, R.t_mat_n, R.t_mat_m};
@@ -882,6 +885,12 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     glPolygonOffset(1.5f, 2.0f);
     glViewport(0, 0, R.shadow_res, R.shadow_res);
     glUseProgram(R.p_shadow);
+    /* bladkaarten: alpha-test ook in de schaduw */
+    u1i(R.p_shadow, "uLeafLayer", R.t_mat_a ? R.leaf_layer : -1);
+    u1i(R.p_shadow, "uMatA", 0);
+    u1f(R.p_shadow, "uTime", R.time);
+    glUniform1fv(U(R.p_shadow, "uTile"), 64, R.mat_tile);
+    bind_tex(0, GL_TEXTURE_2D_ARRAY, R.t_mat_a ? R.t_mat_a : R.t_dummy_arr);
     if (L->sun_dir.y > 0.02f) {
         for (int c = 0; c < R.set.shadow_cascades; c++) {
             /* de twee verste cascades om en om verversen (scheelt veel tijd, zie je niet) */
@@ -927,6 +936,7 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     u1i(R.p_gbuf, "uGlassLayer", R.glass_layer);
     u1i(R.p_gbuf, "uHasMats", R.t_mat_a != 0);
     u1i(R.p_gbuf, "uHairLayer", R.hair_layer);
+    u1i(R.p_gbuf, "uLeafLayer", R.leaf_layer);
     glUniform4iv(U(R.p_gbuf, "uClothLayers"), 1, R.cloth_layers);
     glUniform1fv(U(R.p_gbuf, "uTile"), 64, R.mat_tile);
     if (R.t_mat_a) {

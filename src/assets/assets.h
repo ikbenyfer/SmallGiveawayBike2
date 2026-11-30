@@ -6,7 +6,7 @@
 
 #include "../core/sgb_math.h"
 
-#define ASSET_MAX_MODELS 64
+#define ASSET_MAX_MODELS 96
 
 #define ASSET_MAX_BONES 64
 #define ASSET_HAIRS 10

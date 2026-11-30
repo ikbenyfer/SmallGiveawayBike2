@@ -97,6 +97,7 @@ void r_mat_layer(int layer, const unsigned char *albedo, const unsigned char *no
 void r_mat_finish(const float *tile_m, int n, int glass_layer);
 void r_set_detail(const unsigned char *rgba, int size);
 void r_mat_special(int hair, int skin, int cotton, int denim, int leather);   /* lagen voor mensen */
+void r_mat_leaves(int layer);   /* bladkaarten: alpha-test en wind */
 
 /* Geskinde meshes (mensen): bot-matrices staan in een texture, één rij per personage (seed = rij).
  * Per bot 3 texels: de rijen van een 3x4-matrix (modelruimte x inverse bind). */

@@ -14,8 +14,8 @@ enum { MESH_PLANE, MESH_BOX, MESH_SPHERE, MESH_CYL, MESH_COUNT };
 
 #define MAX_INST 4096
 #define MAX_LAMPS 512
-#define MAX_PLACE 512
-#define MAX_KIND 64
+#define MAX_PLACE 1024
+#define MAX_KIND 96
 
 typedef struct { char name[48], kind[16]; float w, d; } BKind;
 typedef struct { int kind; M4 m; V3 c; float hx, hz; } Place;
@@ -148,6 +148,42 @@ static void read_kinds(void) {
         s = nl + 1;
     }
     free(txt);
+    txt = util_read_file(util_path("data/models/props.txt", p, sizeof p), NULL);
+    if (!txt) return;
+    s = txt;
+    while (*s && S.nkinds < MAX_KIND) {
+        BKind *k = &S.kinds[S.nkinds];
+        int used = 0;
+        if (sscanf(s, "%47s %15s%n", k->name, k->kind, &used) == 2) { k->w = k->d = 0.6f; S.nkinds++; }
+        char *nl = strchr(s, '\n');
+        if (!nl) break;
+        s = nl + 1;
+    }
+    free(txt);
+}
+
+static int kind_of(const char *name) {
+    for (int i = 0; i < S.nkinds; i++)
+        if (strcmp(S.kinds[i].name, name) == 0) return i;
+    return -1;
+}
+
+/* los object (boom/prop) neerzetten; r = botsstraal (0 = loopt erdoor) */
+static int place(const char *name, float x, float y, float z, float yaw, float r) {
+    int k = kind_of(name);
+    if (k < 0 || S.nplace >= MAX_PLACE) return 0;
+    Place *p = &S.place[S.nplace++];
+    p->kind = k;
+    p->c = v3(x, y, z);
+    p->m = m4_mul(m4_translate(p->c), m4_rot_y(yaw));
+    p->hx = p->hz = r;
+    return 1;
+}
+
+/* lantaarnpaal (model) met het licht aan het eind van de arm; yaw = richting van de arm */
+static void lamp_post(float x, float z, float yaw) {
+    if (!place("prop_lamppost", x, 0.15f, z, yaw, 0.15f)) { street_lamp(x, z, sinf(yaw) < 0 ? 1.0f : -1.0f); return; }
+    lamp(x + sinf(yaw) * 1.1f, 5.65f, z + cosf(yaw) * 1.1f, 16.0f, 1.0f, 0.72f, 0.42f, 90.0f, 0);
 }
 
 static void build_job(void *unused) {
@@ -212,13 +248,13 @@ static void build_job(void *unused) {
     for (float z = -150; z < 340; z += 18) {
         if (z > -14 && z < 14) continue;
         if (z > 158 && z < 242) continue;
-        street_lamp(8.7f, z, 1);
-        street_lamp(-8.7f, z + 9, -1);
+        lamp_post(8.7f, z, -SGB_PI * 0.5f);
+        lamp_post(-8.7f, z + 9, SGB_PI * 0.5f);
     }
     for (float x = -150; x < 150; x += 18) {
         if (x > -16 && x < 16) continue;
-        street_lamp(x, 8.7f, 1);
-        street_lamp(x + 9, -8.7f, -1);
+        lamp_post(x, 8.7f, SGB_PI);
+        lamp_post(x + 9, -8.7f, 0.0f);
     }
 
     /* tunnel: 80 m lang, donker binnen */
@@ -245,8 +281,8 @@ static void build_job(void *unused) {
             else add(MESH_SPHERE, m, 0.95f, 0.72f, 0.38f, rough, 1.0f, 0);
         }
     for (int i = 0; i < 3; i++) {
-        street_lamp(29.0f, pz - 12.0f + i * 12.0f, 1);
-        street_lamp(-29.0f, pz - 12.0f + i * 12.0f, -1);
+        lamp_post(29.0f, pz - 12.0f + i * 12.0f, -SGB_PI * 0.5f);
+        lamp_post(-29.0f, pz - 12.0f + i * 12.0f, SGB_PI * 0.5f);
     }
     box(14, 0.12f, pz + 8, 1.2f, 1.2f, 1.2f, 0.45f, 0.32f, 0.2f, 0.8f, 0);
     box(15.3f, 0.12f, pz + 8.3f, 1.2f, 1.2f, 1.2f, 0.45f, 0.32f, 0.2f, 0.8f, 0);
@@ -254,6 +290,52 @@ static void build_job(void *unused) {
     box(-14, 0.12f, pz + 9, 4.0f, 0.5f, 1.0f, 0.3f, 0.2f, 0.12f, 0.7f, 0);
     M4 col = m4_mul(m4_translate(v3(20, 0.12f, pz - 8)), m4_scale(v3(0.6f, 12.0f, 0.6f)));
     add(MESH_CYL, col, 0.5f, 0.5f, 0.5f, 0.6f, 0, S.m_concrete >= 0 ? 100 + S.m_concrete : 4);
+
+    /* bomen langs de stoepen (tussen de lantaarns) en rond het plein */
+    static const char *treesn[] = {"tree_linden_0", "tree_linden_1", "tree_oak_0", "tree_oak_1"};
+    int ti = 0;
+    for (float z = -133; z < 150; z += 24) {
+        if (fabsf(z) < 16) continue;
+        place(treesn[ti++ % 4], 11.9f, 0.15f, z, rng_range(&rng, 0, 6.28f), 0.35f);
+        place(treesn[ti++ % 4], -11.9f, 0.15f, z + 12, rng_range(&rng, 0, 6.28f), 0.35f);
+    }
+    for (float x = -140; x < 140; x += 24) {
+        if (fabsf(x) < 18) continue;
+        place(treesn[ti++ % 4], x + 6, 0.15f, 11.9f, rng_range(&rng, 0, 6.28f), 0.35f);
+        place(treesn[ti++ % 4], x + 18, 0.15f, -11.9f, rng_range(&rng, 0, 6.28f), 0.35f);
+    }
+    for (int i = 0; i < 10; i++) {
+        float a = i / 10.0f * 6.28f;
+        const char *tn = i % 3 == 0 ? "tree_pine_0" : (i % 3 == 1 ? "tree_oak_1" : "tree_linden_0");
+        place(tn, 24.0f * cosf(a) * 1.05f, 0.12f, pz + 15.0f * sinf(a), rng_range(&rng, 0, 6.28f), 0.4f);
+    }
+    /* straatmeubilair */
+    for (float z = -126; z < 140; z += 48) {
+        if (fabsf(z) < 20) continue;
+        place("prop_bench", 12.3f, 0.15f, z, -SGB_PI * 0.5f, 0.3f);
+        place("prop_bin", 12.4f, 0.15f, z + 1.6f, 0, 0.3f);
+        place("prop_bench", -12.3f, 0.15f, z + 20, SGB_PI * 0.5f, 0.3f);
+        place("prop_bin", -12.4f, 0.15f, z + 21.6f, 0, 0.3f);
+        place("prop_hydrant", 8.6f, 0.15f, z + 7, 0, 0.2f);
+        place("prop_hydrant", -8.6f, 0.15f, z + 31, 0, 0.2f);
+        place("prop_bike_rack", 12.2f, 0.15f, z + 30, SGB_PI * 0.5f, 0.0f);
+        place("prop_street_sign", 8.9f, 0.15f, z + 14, 0, 0.1f);
+    }
+    place("prop_bus_stop", 11.6f, 0.15f, -62.0f, -SGB_PI * 0.5f, 0.0f);
+    place("prop_phone_booth", -12.2f, 0.15f, -40.0f, SGB_PI * 0.5f, 0.5f);
+    place("prop_phone_booth", 12.2f, 0.15f, 54.0f, -SGB_PI * 0.5f, 0.5f);
+    place("prop_kiosk", -18.0f, 0.12f, pz + 12.0f, 0.3f, 1.3f);
+    place("prop_dumpster", 40.0f, 0.15f, -11.5f, 0, 1.0f);
+    place("prop_dumpster", -60.0f, 0.15f, 11.6f, SGB_PI, 1.0f);
+    for (int i = 0; i < 6; i++) {
+        place("prop_planter", -26.0f + i * 10.0f, 0.12f, pz - 18.5f, 0, 0.8f);
+        place("prop_fence", -26.0f + i * 10.0f + 5.0f, 0.12f, pz - 19.5f, 0, 0.0f);
+    }
+    /* verkeerslichten op de hoeken van de kruising, arm boven de rijbaan */
+    place("prop_traffic_light", 8.8f, 0.15f, -8.8f, -SGB_PI * 0.5f, 0.2f);
+    place("prop_traffic_light", -8.8f, 0.15f, 8.8f, SGB_PI * 0.5f, 0.2f);
+    place("prop_traffic_light", 8.8f, 0.15f, 8.8f, SGB_PI, 0.2f);
+    place("prop_traffic_light", -8.8f, 0.15f, -8.8f, 0.0f, 0.2f);
 
     log_msg("testscène: %d gebouwen (%d soorten), %d losse objecten, %d lampen", S.nplace, S.nkinds,
             S.ninst[0] + S.ninst[1] + S.ninst[2] + S.ninst[3], S.nlamps);
@@ -334,6 +416,7 @@ void testscene_update(const RCamera *cam, float shadow_dist) {
             in.albedo[0] = in.albedo[1] = in.albedo[2] = 0.5f;
             in.rough = 0.8f;
             in.ao = 1.0f;
+            if (S.kinds[k].kind[0] == 'p' || S.kinds[k].kind[0] == 't') in.pattern = 9.0f;
             in.seed = (float)(i % 97);
             int vis = 1;
             for (int j = 0; j < 6 && vis; j++)
