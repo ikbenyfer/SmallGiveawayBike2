@@ -52,5 +52,8 @@ Kort: een missie halen, aan de politie ontsnappen. Lang (latere versies): 40 mis
 - GTA IV (2008): alleen technisch niveau en sfeer.
 - Small Giveaway Bike 1 (v7.1.1): SDF-modellen, loopstijlen, missie-opzet, Kokoro-stemmen.
 
+## Inhoud uit deel 1
+Alles uit deel 1 komt terug, in veel betere kwaliteit (wens gebruiker 30-11-2026): winkels (BLOCK ARMS, GIVEAWAY BURGER, BLOCK GYM, DRIP, BLING, GIVEAWAY MART, BLOCK SPRAY), wapens, kassa-overval, politie, missies, loopstijlen, huis en garage, REAL NL, online, ARCADE MODE, vliegen. Wapens en winkels zitten in v0.1.0; de rest staat in `backlog.md`.
+
 ## Open questions
 - Kokoro: stemmen lokaal maken en mp3's committen (voorstel, nog niet expliciet bevestigd; nodig vanaf mijlpaal 8).

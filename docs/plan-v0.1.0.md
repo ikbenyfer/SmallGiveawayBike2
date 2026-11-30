@@ -75,21 +75,36 @@ Screenshots in CI: dezelfde engine wordt in CI ook voor Linux gebouwd (alleen al
 
 ## 4. Mijlpalen
 
-Schatting in werksessies (één sessie = één lange zit van mij met build + controle). Grove schatting, kan 50% uitlopen.
+**Herzien op 30-11-2026** na v0.0.1, op verzoek van de gebruiker:
+- mensen en auto's (met crashschade) komen direct na de PBR-textures;
+- alles uit deel 1 moet terugkomen, in veel betere kwaliteit: in v0.1.0 komen daarom ook **wapens en winkels** (BLOCK ARMS, GIVEAWAY BURGER, BLOCK GYM, DRIP, BLING, GIVEAWAY MART met kassa-overval, BLOCK SPRAY);
+- mensen moeten er echt als mensen uitzien (GTA IV-niveau als doel), en bomen en alle props moeten echt beter.
+De rest van deel 1 (huis en garage, REAL NL, online, PHYSICS-bouwer, ARCADE MODE, vleugels en jet, BLOCK CUSTOMS) staat in `backlog.md` voor na v0.1.0.
+
+Schatting in werksessies (één sessie = één lange zit met build + controle). Grof; kan 50% uitlopen.
 
 | # | Release | Inhoud | Klaar als (jij ziet…) | Schatting |
 |---|---|---|---|---|
-| 1 | v0.0.1 | Repo + CI + venster, GL 3.3, jobsysteem, **deferred G-buffer, HDR, eye adaptation, ACES + LUT, CSM 4 cascades (PCF/PCSS), SSAO half-res + bilaterale blur**, F3-overlay, exe-check-script, testscène (vloer, blokken, bollen van verschillende materialen, 200 puntlichten) | Testscène start < 10 s, schaduwen zacht, geen AO-halo, F3 toont fps/draw calls/driehoeken/geheugen | 3–4 |
-| 2 | v0.0.2 | Texture-generators (asfalt, stoeptegels, baksteen, beton, gips, metaal, roest, glas, hout, dakpannen, gras, aarde, stof, huid, haar) + detail-normals, glb-pijplijn met 3 LODs, **eerste gebouwen** (diepe ramen, kozijnen, balkons, brandtrappen, interieur-mapping), SSR + reflection probes, TAA + FXAA | Een straat met 4–6 gebouwen in ochtendlicht; natte plas reflecteert | 3–4 |
-| 3 | v0.0.3 | De wijk 600×600 m in vakken (centrum, bakstenen woonwijk, kade + haventje, park, brug), straatmeubilair, bomen met alpha-bladeren in de wind, gras/onkruid, decals, streaming, kwaliteitsniveaus LOW…ULTRA+ | Vrij rondvliegen door de hele wijk, geen haperingen bij het laden van vakken | 3–4 |
-| 4 | v0.0.4 | Mensen: verbeterd SDF-lichaam, 15–25k driehoeken + gebakken normal map, skelet ≥ 40 botten + skinning, gezicht (ogen, iris, wenkbrauwen, lippen, oren), huidshader (afgezwakte SSS), hair cards, kledinglaag; variatie (12 lichaamstypes × 10 kapsels × 30 kledingstukken); animaties lopen/rennen/sprinten/springen/vallen/opstaan + 9 loopstijlen, blending, voet-IK, actieve ragdoll; speler + 3e-persoons- en first-person-camera | Rondlopen met de speler, gezicht-close-up, ragdoll bij een val | 4–5 |
-| 5 | v0.0.5 | 4 auto's (sedan, taxi, politie, sportwagen), 1 motor, 2 fietsen (o.a. Giveaway Bike II). Panelen met naden, interieur achter glas, lichten als echte lichtbronnen, wielen met remschijf/klauw, vering; lak met flakes + clearcoat, vuil/regen; schade (deuken, krassen, ruiten, losse delen, rook/vuur); arcade-rijmodel; in-/uitstappen + handen-IK | Rijden, driften, een auto in de prak rijden en de schade zien | 4–5 |
-| 6 | v0.0.6 | Verkeer (verkeerslichten, voorrang, afslaan), voetgangers (stoep, oversteken, schrikken, wegrennen), politie 1–3 sterren met achtervolging en ontsnappen buiten zicht | 5 minuten rondrijden zonder vastlopend verkeer, politie ontsnappen lukt | 3 |
-| 7 | v0.0.7 | Dag/nacht-cyclus (alle ramen/lantaarns/neon/koplampen als lichten), fysieke lucht, maan, sterren, wolken met schaduw, hoogte- en afstandsmist, volumetrisch licht, regen (natte straten, plassen, druppels op camera, spatten, strepen), weerovergangen, spot-schaduwen (max 4), bloom, lens flare, motion blur, DOF, korrel, vignet, CA — alles los aan/uit | De 5 verplichte screenshots (zie sectie 5) zien er goed uit | 3–4 |
-| 8 | v0.0.8 | 3 missies (fietskoerier-tutorial, race, achtervolging) met cutscenes + Kokoro-stemmen, hoofdmenu met 3D-stad, pauze, SETTINGS (graphics, geluid, besturing, controller, loopstijl), kaart (M) + minimap, saveslots, vrij instelbare toetsen; geluid (motor per toerental, banden, ambient per tijd/weer, voetstappen per ondergrond) | Alle 3 missies uitspelen | 4–5 |
-| — | **v0.1.0** (latest) | Bugfixes, prestatie-afstelling op deze pc, README met eerlijk lijstje, vergelijkingsbeelden | Alle punten uit "Klaar als" | 1–2 |
+| 1 | v0.0.1 ✔ | Renderer-basis: deferred, HDR, eye adaptation, ACES + LUT, CSM, SSAO, F3, CI, wincheck | uitgebracht 30-11-2026 | klaar |
+| 2 | v0.0.2 | PBR-textures (asfalt, stoep, baksteen, beton, gips, metaal, roest, glas, hout, dakpannen, gras, aarde, stof, huid, haar, autolak) + detail-normals, glb-pijplijn met 3 LODs, eerste gebouwen (diepe ramen, kozijnen, balkons, brandtrappen, interieur-mapping), SSR + reflection probes, TAA + FXAA | Een straat met echte gevels en materialen; natte plas reflecteert | 3–4 |
+| 3 | v0.0.3 | **Mensen**: zie §4.1 | Close-up van een gezicht dat op een mens lijkt; rondlopen met de speler | 5–6 |
+| 4 | v0.0.4 | **Voertuigen + crash**: 4 auto's, 1 motor, 2 fietsen; panelen met naden, interieur achter glas, lichten als lichtbronnen, wielen met remschijf en klauw, vering, lak met flakes + clearcoat; schade: deuken (vertex-deformatie), krassen, barstende en brekende ruiten, loshangende/afvallende motorkap, bumpers, portieren, kofferbak, rook en vuur; arcade-rijmodel; in-/uitstappen | Rijden, driften, een auto in de prak rijden en de schade van dichtbij zien | 5 |
+| 5 | v0.0.5 | De wijk Old Giveaway in vakken (Freebie Heights, Raffle Row, Prize Docks, Bonus Park, Jackpot Bridge), **bomen** (stam, takken, alpha-bladeren in de wind, 3+ soorten), gras, struiken, onkruid, **straatmeubilair** in hoge kwaliteit (lantaarns, verkeerslichten, borden, prullenbakken, banken, hydranten, telefooncellen, bushokjes, kiosken, hekken, steigers, containers), decals, streaming | Vrij door de hele wijk; bomen en props van dichtbij geloofwaardig | 4–5 |
+| 6 | v0.0.6 | Verkeer, voetgangers, politie 1–3 sterren | 5 min rondrijden zonder vastlopend verkeer; ontsnappen lukt | 3 |
+| 7 | v0.0.7 | Weer (regen, mist), volledige dag/nacht, fysieke lucht, wolken, volumetrisch licht, spot-schaduwen, bloom, lens flare, motion blur, DOF, korrel, CA | De 5 verplichte screenshots zien er goed uit | 3–4 |
+| 8 | v0.0.8 | **Wapens en winkels** (nieuw): eigen wapens (o.a. pistool, SMG, geweer, shotgun) met echte modellen, richten, schieten, mondingsvuur, kogelinslagen en decals, terugslag, herladen; winkels met interieur, verkoper, winkelmenu; kassa-overval in de GIVEAWAY MART; BLOCK SPRAY (politie kwijt, repareren, kleur) | Wapen kopen bij BLOCK ARMS, schieten, de MART overvallen | 4–5 |
+| 9 | v0.0.9 | 3 missies + cutscenes + Kokoro-stemmen, hoofdmenu met 3D-stad, pauze, SETTINGS, kaart + minimap, saveslots, toetsen instellen; geluid | Alle 3 missies uitspelen | 4–5 |
+| — | **v0.1.0** (latest) | Bugfixes, prestatie-afstelling, README, vergelijkingsbeelden | Alle punten uit "Klaar als" | 1–2 |
 
-**Totaal: ongeveer 32–42 sessies.** Mijlpaal 1 en 4 zijn het meest risicovol (renderer-basis en mensen).
+**Totaal nog: ongeveer 32–41 sessies.**
+
+### 4.1 Mensen (mijlpaal 3) — de lat
+De mensen uit deel 1 lijken niet genoeg op mensen. Doel voor deel 2:
+- Echte verhoudingen (anatomisch: hoofd ~1/7,5 van de lengte, schouders, nek, sleutelbeen, borst, heupen, knieën, enkels), één doorlopend lichaam met skelet (≥ 40 botten, vingers) en skinning.
+- Hoog-detail SDF-beeldhouwwerk (ver boven deel 1) → vereenvoudigd tot 15–25k driehoeken + **gebakken normal-, AO- en kleurmaps** (poriën, lippen, wenkbrauwen, oogkassen, plooien).
+- Ogen met oogbol, iris, pupil, natte glans en oogleden; huidshader met afgezwakte subsurface scattering; haar als hair cards met alpha; kleding als eigen laag met plooien.
+- Natuurlijke animaties met gewichtsverplaatsing, ademhaling en knipperen.
+- **Eerlijk:** GTA IV had gezichten die door kunstenaars zijn geboetseerd, met foto-textures en motion capture. Uit code alleen haal ik dat niveau waarschijnlijk niet helemaal. Wat het verschil echt zou maken: een **CC0-basismodel van een mens** (bijvoorbeeld van MakeHuman, CC0) als startpunt. Dat is een download: ik vraag eerst toestemming, met de bestandsnaam, de bron, de licentie en de grootte.
 
 ## 5. Controle per mijlpaal
 
