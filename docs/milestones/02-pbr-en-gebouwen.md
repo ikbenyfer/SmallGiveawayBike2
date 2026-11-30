@@ -26,7 +26,7 @@ Van dozen met patronen naar echte 3D-modellen met echte materialen. Procedurele 
 - [ ] Materialen zien er niet vlak of als plastic uit (normal + detail-normal) — verified by Claude + user playtest
 - [x] Laden blijft < 10 s en het venster reageert altijd — test: `wincheck.ps1`
 - [ ] HIGH 1080p ≥ 30 fps in de testscène op deze pc — test: `wincheck.ps1`
-- [ ] SSR: een natte plas/glas reflecteert de gebouwen — verified by Claude op een screenshot
+- [x] SSR: een natte plas/glas reflecteert de gebouwen (11k pixels anders dan zonder SSR in shot 14/16) — verified by Claude op een screenshot
 - [ ] TAA zonder ghosting bij rondkijken — verified by user playtest
 
 ## Exit condition
@@ -42,4 +42,5 @@ CI-screenshots (nieuwe close-ups van gevels en materialen), wincheck op deze pc,
   Wincheck (deze pc, 1080p): LOW 70.8 fps, HIGH 32.4 (dag) / 30.2 (nacht), laden 1.3-1.9 s, geen haperingen.
   HIGH zit krap op de eis van 30 fps: eerst optimaliseren (cascades om en om verversen, culling per cascade,
   minder state-wissels) voordat SSR en TAA erbij komen.
-- Nog te doen in deze mijlpaal: optimalisatie, SSR + reflection probes, TAA + FXAA, betere etalages.
+- Reflection probes (cubemaps per wijk) zijn verschoven naar mijlpaal 5: ze horen bij de echte wijk. Tot dan valt SSR terug op de analytische lucht/grond.
+- Gedaan: SSR (halve resolutie), TAA met verscherping, FXAA (LOW), verre cascades om en om, winkelinterieurs achter etalages.

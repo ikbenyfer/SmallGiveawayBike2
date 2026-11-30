@@ -185,9 +185,14 @@ static void build_job(void *unused) {
     for (int i = 0; i < 26; i++) {
         float px = rng_range(&rng, -6.5f, 6.5f), pzz = rng_range(&rng, -140.0f, 140.0f);
         if (i < 6) { px = rng_range(&rng, -4.0f, 4.0f); pzz = rng_range(&rng, -34.0f, -14.0f); }
-        M4 m = m4_mul(m4_translate(v3(px, 0.031f, pzz)), m4_mul(m4_rot_y(rng_range(&rng, 0, 3.0f)),
-                      m4_scale(v3(rng_range(&rng, 0.8f, 2.4f), 0.004f, rng_range(&rng, 0.6f, 1.6f)))));
-        add(MESH_SPHERE, m, 0.015f, 0.016f, 0.018f, 0.02f, 0.0f, 0);
+        /* onregelmatige vorm: een paar overlappende ellipsen */
+        int parts = 2 + (int)(rng_next(&rng) % 3);
+        for (int k = 0; k < parts; k++) {
+            float ox = rng_range(&rng, -0.9f, 0.9f), oz = rng_range(&rng, -0.7f, 0.7f);
+            M4 m = m4_mul(m4_translate(v3(px + ox, 0.031f + 0.0005f * k, pzz + oz)), m4_mul(m4_rot_y(rng_range(&rng, 0, 3.0f)),
+                          m4_scale(v3(rng_range(&rng, 0.4f, 1.3f), 0.004f, rng_range(&rng, 0.3f, 0.9f)))));
+            add(MESH_SPHERE, m, 0.015f, 0.016f, 0.018f, 0.03f, 0.0f, 0);
+        }
     }
 
     /* gebouwen (echte modellen): voorkant naar de straat */
