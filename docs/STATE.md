@@ -20,7 +20,15 @@
 ## Metingen v0.0.4 (Vega 7, 1080p)
 LOW 57.3 fps (eis 60: net niet), HIGH 34.8 dag / 31.6 nacht, laden < 3.1 s.
 
+## Stand 30-11 (na v0.0.4, nog niet uitgebracht)
+- Auto's opnieuw gemodelleerd (echt profiel, ruiten in raamband, losse lampen); neus nog niet perfect (zwarte wiggen).
+- Mijlpaal 5 (deels): Blender-bomen (eik/linde/den, wind, alpha-schaduw) en 13 props; geplaatst in de testscène (nog geen echte wijk/haven/park/brug).
+- Mijlpaal 6: `src/game/traffic.c` (rijstroken, verkeerslichten met dezelfde klok als de shader, afslaan, voorrang, politie 1-3 sterren, ontsnappen buiten zicht); voetgangers schrikken/vallen om.
+- Mijlpaal 7: `src/game/weather.c` + shaders (atmosfeer, wolken, maan/sterren, nat/plassen, regen, lensdruppels, bloom-keten, flare, motion blur, DOF, korrel, CA).
+- Mijlpaal 8: `weapons.c` (4 eigen wapens), `gamestate.c` (geld, gezondheid, saveslots), `shops.c` (7 winkels met interieur, Mart-overval, Spray), HUD.
+- CI cachet gegenereerde assets (hash van tools/texgen en tools/blender).
+
 ## Volgende stappen
-1. Mijlpaal 5: de wijk Old Giveaway (Freebie Heights, Raffle Row, Prize Docks met water, Bonus Park, Jackpot Bridge), bomen (Blender: stam/takken/bladkaarten in de wind), gras, straatmeubilair in hoge kwaliteit, reflection probes, streaming per vak.
-2. Daarna 6 verkeer/voetgangers-AI/politie, 7 weer/dag-nacht/post, 8 wapens + winkels, 9 missies/menu's/geluid -> v0.1.0.
-3. Tussendoor: gezichten verfijnen (kaak/wangen gladder, oogleden), auto-interieur minder blokkerig, LOW weer >= 60 fps.
+1. CI-shots 35-43 controleren (weer, winkels, richten), fouten oplossen, release v0.0.8 met één wincheck.
+2. Mijlpaal 9: 3 missies (koerier-tutorial, race, achtervolging) met cutscenes + Kokoro-stemmen, hoofdmenu met 3D-stad, pauze, SETTINGS (alle opties, toetsen vrij instellen, controller, loopstijl), kaart (M) + minimap, saveslots in het menu; geluid (motor per toerental, banden, stadsambient per tijd/weer, voetstappen per ondergrond) -> v0.1.0.
+3. Daarna: echte wijk Old Giveaway (haven/park/brug, streaming), gezichten en auto-neus verfijnen, LOW >= 60 fps.
