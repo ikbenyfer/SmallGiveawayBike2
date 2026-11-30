@@ -40,7 +40,7 @@ static struct {
     float nc_split[4], nc_width[4], nc_depth[4];
 
     GLuint fb_g, t_albedo, t_normal, t_mat, t_emis, t_depth;
-    GLuint fb_hdr, t_hdr;
+    GLuint fb_hdr, t_hdr, t_hdr_depth;
     GLuint fb_ao[2], t_ao[2];
     GLuint fb_shadow[4], t_shadow, samp_cmp, samp_raw;
     int shadow_res, shadow_layers;
@@ -195,7 +195,7 @@ static void delete_fb(GLuint *f) { if (*f) { glDeleteFramebuffers(1, f); *f = 0;
 static void destroy_screen_targets(void) {
     delete_fb(&R.fb_g); delete_fb(&R.fb_hdr); delete_fb(&R.fb_ao[0]); delete_fb(&R.fb_ao[1]);
     delete_tex(&R.t_albedo); delete_tex(&R.t_normal); delete_tex(&R.t_mat); delete_tex(&R.t_emis);
-    delete_tex(&R.t_depth); delete_tex(&R.t_hdr); delete_tex(&R.t_ao[0]); delete_tex(&R.t_ao[1]);
+    delete_tex(&R.t_depth); delete_tex(&R.t_hdr); delete_tex(&R.t_hdr_depth); delete_tex(&R.t_ao[0]); delete_tex(&R.t_ao[1]);
     delete_fb(&R.fb_ssr); delete_tex(&R.t_ssr); delete_fb(&R.fb_ldr); delete_tex(&R.t_ldr);
     for (int i = 0; i < 2; i++) { delete_fb(&R.fb_taa[i]); delete_tex(&R.t_taa[i]); }
     R.vram_screen = 0;
@@ -227,9 +227,12 @@ static int create_screen_targets(void) {
     if (!fb_check("gbuffer")) return 0;
 
     R.t_hdr = tex2d(GL_RGBA16F, R.w, R.h, GL_RGBA, GL_FLOAT, GL_LINEAR, 8, acc);
+    /* kopie van de diepte, zodat de lichtvolumes een dieptetest krijgen (geen werk voor lucht en verre pixels) */
+    R.t_hdr_depth = tex2d(GL_DEPTH_COMPONENT32F, R.w, R.h, GL_DEPTH_COMPONENT, GL_FLOAT, GL_NEAREST, 4, acc);
     glGenFramebuffers(1, &R.fb_hdr);
     glBindFramebuffer(GL_FRAMEBUFFER, R.fb_hdr);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, R.t_hdr, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, R.t_hdr_depth, 0);
     if (!fb_check("hdr")) return 0;
 
     for (int i = 0; i < 2; i++) {
@@ -332,7 +335,7 @@ void rs_preset(RSettings *s, int q) {
     s->ssao_samples = aos[q];
     static const int aa[Q_COUNT] = {AA_FXAA, AA_TAA, AA_TAA, AA_TAA, AA_TAA};
     static const int ssr[Q_COUNT] = {0, 0, 1, 1, 1};
-    static const int ssrs[Q_COUNT] = {0, 0, 24, 36, 48};
+    static const int ssrs[Q_COUNT] = {0, 0, 20, 32, 48};
     s->aa = aa[q];
     s->ssr = ssr[q];
     s->ssr_steps = ssrs[q];
@@ -914,6 +917,14 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
 
     /* 5. puntlichten (additief) */
     if (R.nlights > 0) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, R.fb_g);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, R.fb_hdr);
+        glBlitFramebuffer(0, 0, R.w, R.h, 0, 0, R.w, R.h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, R.fb_hdr);
+        /* achterkant van de bol, alleen waar de scène ervoor ligt */
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_GEQUAL);
+        glDepthMask(GL_FALSE);
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE);
         glEnable(GL_CULL_FACE);
@@ -937,6 +948,8 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
         glDisable(GL_CULL_FACE);
         glCullFace(GL_BACK);
         glDisable(GL_BLEND);
+        glDisable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
     }
 
     /* 5b. screen-space reflections (halve resolutie) + samenvoegen */
