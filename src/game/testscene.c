@@ -92,7 +92,7 @@ static void neon_sign(unsigned *rng, float fx, float z, float side, float halfw)
     float fy = rng_range(rng, 5.0f, 9.0f);
     float fz = z + rng_range(rng, -halfw * 0.6f, halfw * 0.6f);
     RInstance *s = box(fx + side * 0.2f, fy, fz, 0.2f, 1.1f, 2.6f, 0.1f, 0.1f, 0.1f, 0.4f, 0);
-    if (s) { s->emis_color[0] = n[0]; s->emis_color[1] = n[1]; s->emis_color[2] = n[2]; s->emissive = -2; }
+    if (s) { s->emis_color[0] = n[0]; s->emis_color[1] = n[1]; s->emis_color[2] = n[2]; s->emissive = -0.35f; }
     lamp(fx + side * 1.3f, fy + 0.55f, fz, 9.0f, n[0], n[1], n[2], 45.0f, 1);
 }
 

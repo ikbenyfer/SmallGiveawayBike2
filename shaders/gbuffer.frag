@@ -150,7 +150,7 @@ void main() {
         metal = 0.0;
         ao = 1.0;
         vec3 warm = mix(vec3(1.0, 0.68, 0.38), vec3(0.72, 0.82, 1.0), step(0.88, h));
-        emis += shop ? min(room, vec3(1.2)) * vec3(1.0, 0.93, 0.84) * (0.10 + 0.22 * uNight) : room * warm * lit * (0.6 + 1.2 * h);
+        emis += shop ? min(room, vec3(1.0)) * vec3(1.0, 0.93, 0.84) * (0.03 + 0.06 * uNight) : room * warm * lit * (0.6 + 1.2 * h);
         if (uHasMats != 0) rough = texture(uMatM, vec3(fract(vUv) * 1.4 / uTile[uGlassLayer], float(uGlassLayer))).g;
     } else if (layer >= 0 && uHasMats != 0) {
         vec3 tc = vec3(uv / uTile[layer], float(layer));
