@@ -20,7 +20,7 @@ void vehicles_drive(int id, const DriveInput *in, float dt);
 void vehicles_prepare(const RCamera *cam, float night);
 void vehicles_lights(RPointLight *out, int *n, int max, float night);
 int  vehicles_nearest(V3 pos, float maxdist);
-void vehicles_camera(int id, V3 *pos, V3 *at);
+void vehicles_camera(int id, float dt, V3 *pos, V3 *at, float *fov_add);
 V3   vehicles_pos(int id);
 float vehicles_yaw(int id);
 float vehicles_speed(int id);

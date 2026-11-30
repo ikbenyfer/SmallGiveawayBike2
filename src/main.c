@@ -295,6 +295,7 @@ int main(int argc, char **argv) {
 
     weather_init(tod_hour(O.tod), WX_SUNNY);
     FreeCam cam = {{2, 1.8f, -140}, 0, 0, 60.0f * SGB_PI / 180.0f};
+    const float FOV0 = 60.0f * SGB_PI / 180.0f;
     cam_look_at(&cam, v3(2, 1.8f, -140), v3(0, 6, 0));
     float tod = O.tod, tod_target = O.tod;
     int loaded = 0, overlay = 0, running = 1, free_cam = 0, first_person = 0, in_veh = -1, key_lights = 0, key_siren = 0;
@@ -608,14 +609,18 @@ int main(int argc, char **argv) {
             di.steer = -di.steer;   /* positieve stuurhoek = links in de voertuigfysica; toets/stick rechts = rechts */
             vehicles_drive(in_veh, &di, dt);
             V3 cp, ca;
-            vehicles_camera(in_veh, &cp, &ca);
+            float fov_add = 0;
+            vehicles_camera(in_veh, dt, &cp, &ca, &fov_add);
             cam_look_at(&cam, cp, ca);
+            cam.fovy = FOV0 + fov_add;
         } else if (free_cam) {
+            cam.fovy = FOV0;
             const unsigned char *keys = SDL_GetKeyboardState(NULL);
             cam_update(&cam, keys, mdx, mdy, dt);
         } else {
             /* speler besturen: WASD, Shift rennen, Shift+Ctrl sprinten, spatie springen */
             const unsigned char *k = SDL_GetKeyboardState(NULL);
+            cam.fovy += (FOV0 - cam.fovy) * fminf(1.0f, dt * 3.0f);   /* na het uitstappen terug naar normaal */
             PlayerInput in;
             memset(&in, 0, sizeof in);
             in.move_z = (k[BIND[ACT_FWD]] || k[SDL_SCANCODE_UP]) - (k[BIND[ACT_BACK]] || k[SDL_SCANCODE_DOWN]);

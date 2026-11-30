@@ -378,6 +378,7 @@ void main() {
     }
     oAlbedo = vec4(albedo, ao);
     oNormal = oct_encode(n);
-    oMat = vec4(rough, metal, 0.5, window ? 1.0 : (skinflag > 0.5 ? 0.5 : 0.0));
+    float dynflag = (pat == 7 || pat == 8) ? 1.0 : 0.5;   // bewegend object (TAA, motion blur)
+    oMat = vec4(rough, metal, dynflag, window ? 1.0 : (skinflag > 0.5 ? 0.5 : 0.0));
     oEmis = emis;
 }

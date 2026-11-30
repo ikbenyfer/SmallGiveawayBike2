@@ -1196,7 +1196,8 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
         bind_tex(0, GL_TEXTURE_2D, R.t_hdr);
         bind_tex(1, GL_TEXTURE_2D, R.t_taa[R.taa_idx]);
         bind_tex(2, GL_TEXTURE_2D, R.t_depth);
-        u1i(p, "uCur", 0); u1i(p, "uHist", 1); u1i(p, "uDepth", 2);
+        bind_tex(3, GL_TEXTURE_2D, R.t_mat);
+        u1i(p, "uCur", 0); u1i(p, "uHist", 1); u1i(p, "uDepth", 2); u1i(p, "uMat", 3);
         um4(p, "uInvViewProj", &inv_vp);
         um4(p, "uPrevViewProj", &R.prev_vp);
         u2f(p, "uTexel", 1.0f / R.w, 1.0f / R.h);
@@ -1285,6 +1286,8 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     u1i(R.p_tonemap, "uBloom", 3);
     u1i(R.p_tonemap, "uBlur1", 4);
     u1i(R.p_tonemap, "uDepth", 5);
+    bind_tex(6, GL_TEXTURE_2D, R.t_mat);
+    u1i(R.p_tonemap, "uMat", 6);
     /* bloom: ~3% van het licht verstrooid (meer in mist/regen); in het donker valt het vanzelf meer op */
     u1f(R.p_tonemap, "uBloomAmt", R.set.bloom ? (R.nbl > 0 ? (0.035f + 0.05f * L->rain + 0.4f * L->fog_density) : 0.0f) : 0.0f);
     u1f(R.p_tonemap, "uBloomNorm", R.nbl > 0 ? 1.0f / R.nbl : 1.0f);

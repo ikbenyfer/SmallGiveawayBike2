@@ -584,18 +584,33 @@ int vehicles_nearest(V3 pos, float maxd) {
     return best;
 }
 
-void vehicles_camera(int id, V3 *pos, V3 *at) {
+/* achtervolgcamera: richting en afstand vloeiend (onafhankelijk van de framerate), iets verder weg en
+ * lager bij hoge snelheid, en niet door gebouwen heen. *fov_add = extra beeldhoek bij snelheid. */
+void vehicles_camera(int id, float dt, V3 *pos, V3 *at, float *fov_add) {
     Veh *v = &VS.v[id];
     const AssetModel *m = M(v);
     static V3 smooth_dir = {0, 0, 1};
+    static float smooth_sp = 0, last_id = -1;
+    if ((float)id != last_id) { smooth_dir = fwd_of(v->yaw); smooth_sp = 0; last_id = (float)id; }
     V3 f = fwd_of(v->yaw);
     float sp = v3len(v->vel);
-    V3 want = sp > 2.0f ? v3norm(v3add(v3scale(f, 0.7f), v3scale(v3norm(v->vel), 0.3f))) : f;
-    smooth_dir = v3norm(v3lerp(smooth_dir, want, 0.06f));
-    float dist = strcmp(m->vtype, "car") == 0 ? 6.5f + sp * 0.03f : 4.2f + sp * 0.03f;
-    float hgt = strcmp(m->vtype, "car") == 0 ? 2.2f : 1.9f;
-    *pos = v3add(v3sub(v->pos, v3scale(smooth_dir, dist)), v3(0, hgt, 0));
-    *at = v3add(v->pos, v3add(v3scale(smooth_dir, 4.0f), v3(0, 1.0f, 0)));
+    V3 want = sp > 2.0f ? v3norm(v3add(v3scale(f, 0.75f), v3scale(v3norm(v->vel), 0.25f))) : f;
+    smooth_dir = v3norm(v3lerp(smooth_dir, want, 1.0f - expf(-dt * 4.0f)));
+    smooth_sp += (sp - smooth_sp) * (1.0f - expf(-dt * 2.0f));
+    int car = strcmp(m->vtype, "car") == 0;
+    float k = clampf(smooth_sp / 50.0f, 0.0f, 1.0f);
+    float dist = (car ? 6.3f : 4.2f) + k * 1.6f;
+    float hgt = (car ? 2.25f : 1.9f) - k * 0.35f;
+    V3 base = v3add(v->pos, v3(0, 1.0f, 0));
+    V3 p = v3add(v3sub(v->pos, v3scale(smooth_dir, dist)), v3(0, hgt, 0));
+    /* niet in een gebouw: stapjes vanaf de auto naar achteren */
+    for (int s = 1; s <= 10; s++) {
+        V3 q = v3lerp(base, p, s / 10.0f);
+        if (testscene_blocked(q.x, q.z, 0.3f)) { p = v3lerp(base, p, (s - 1) / 10.0f); p.y = fmaxf(p.y, base.y + 0.6f); break; }
+    }
+    *pos = p;
+    *at = v3add(v->pos, v3add(v3scale(smooth_dir, 4.0f + k * 3.0f), v3(0, 1.0f, 0)));
+    if (fov_add) *fov_add = k * 0.16f;   /* tot ongeveer 9 graden wijder bij topsnelheid */
 }
 
 V3 vehicles_pos(int id) { return VS.v[id].pos; }

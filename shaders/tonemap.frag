@@ -15,6 +15,7 @@ uniform float uFlare;
 uniform float uMblur;
 uniform mat4 uInvViewProj;
 uniform mat4 uPrevViewProj;
+uniform sampler2D uMat;   // b = 1: bewegend object (geen camera-bewegingsonscherpte)
 uniform float uDofFocus;        // 0 = uit; anders afstand in meter
 uniform float uDofRange;
 uniform mat4 uInvProj;
@@ -67,7 +68,7 @@ void main() {
         hdr.b = texture(uHdr, uv - dc).b;
     }
     // motion blur (camerabeweging, uit de diepte)
-    if (uMblur > 0.0) {
+    if (uMblur > 0.0 && texture(uMat, uv).b < 0.75) {
         float d = texture(uDepth, uv).r;
         vec4 wp = uInvViewProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
         wp /= wp.w;
@@ -77,8 +78,14 @@ void main() {
         if (vl > 0.0015) {
             vel = vl > 0.04 ? vel * 0.04 / vl : vel;
             vec3 acc = hdr;
-            for (int i = 1; i < 8; i++) acc += texture(uHdr, uv - vel * (float(i) / 7.0 - 0.5)).rgb;
-            hdr = acc / 8.0;
+            float n = 1.0;
+            for (int i = 1; i < 8; i++) {
+                vec2 su = uv - vel * (float(i) / 7.0 - 0.5);
+                if (texture(uMat, su).b > 0.75) continue;   // je eigen auto niet uitsmeren over de straat
+                acc += texture(uHdr, su).rgb;
+                n += 1.0;
+            }
+            hdr = acc / n;
         }
     }
     // scherptediepte (cutscenes)
