@@ -133,6 +133,57 @@ jobs:
             SmallGiveawayBike2-Windows.zip
             build/win_compile.log
 
+  steamdeck:
+    name: Steam Deck / Linux-versie (x64, SDL2)
+    needs: assets
+    runs-on: ubuntu-22.04   # oudere glibc: draait ook op SteamOS
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: data
+          path: data
+
+      - name: Pakketten
+        timeout-minutes: 30
+        run: bash tools/ci/apt_install.sh gcc libsdl2-dev python3-pil
+
+      - name: Libraries ophalen (stb)
+        run: bash tools/ci/fetch_deps.sh
+
+      - name: Compileren
+        run: |
+          mkdir -p build
+          gcc -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-missing-field-initializers             -DNDEBUG -DSGB_VERSION="\"$(tr -d ' 
+' < VERSION)\"" $(sdl2-config --cflags) -Ithird_party             src/main.c src/core/*.c src/platform/*.c src/render/*.c src/game/*.c src/assets/*.c src/anim/*.c src/audio/*.c             -o build/SmallGiveawayBike2 $(sdl2-config --libs) -lm -lpthread 2>&1 | tee build/deck_compile.log
+          test -x build/SmallGiveawayBike2
+
+      - name: Pakket maken
+        run: |
+          P=SmallGiveawayBike2-SteamDeck
+          mkdir -p $P/data $P/lib $P/steam
+          cp build/SmallGiveawayBike2 $P/
+          cp -L "$(ldconfig -p | grep 'libSDL2-2.0.so.0 ' | grep x86-64 | head -1 | awk '{print $NF}')" $P/lib/libSDL2-2.0.so.0
+          cp -r shaders $P/
+          cp assets/logo_ii.png $P/data/logo.png
+          cp -r data/textures data/models $P/data/ && cp -r assets/voice $P/data/
+          cp tools/steamdeck/start.sh tools/steamdeck/install.sh tools/steamdeck/add_to_steam.py "tools/steamdeck/Installeer op Steam Deck.desktop" $P/
+          cp tools/steamdeck/LEESMIJ-SteamDeck.txt tools/ci/leesmij.txt CREDITS.md $P/
+          mv $P/leesmij.txt $P/LEESMIJ.txt
+          python3 tools/steamdeck/make_art.py assets/logo_ii.png $P/steam
+          chmod +x $P/SmallGiveawayBike2 $P/start.sh $P/install.sh $P/add_to_steam.py "$P/Installeer op Steam Deck.desktop"
+          tar czf SmallGiveawayBike2-SteamDeck.tar.gz $P
+          ls -l SmallGiveawayBike2-SteamDeck.tar.gz
+          ldd $P/SmallGiveawayBike2 | head -20
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmallGiveawayBike2-SteamDeck
+          path: |
+            SmallGiveawayBike2-SteamDeck.tar.gz
+            build/deck_compile.log
+
   shots:
     name: Screenshots (Linux-testbuild, Mesa llvmpipe)
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_tests }}

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Installeer Small Giveaway Bike II
+Comment=Installeert het spel en zet het in je Steam-bibliotheek
+Exec=bash -c 'cd "$(dirname "%k")" && ./install.sh'
+Icon=applications-games
+Terminal=false

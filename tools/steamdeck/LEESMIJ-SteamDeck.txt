@@ -1,0 +1,17 @@
+SMALL GIVEAWAY BIKE II - STEAM DECK
+
+Installeren (eenmalig, in de bureaubladmodus):
+1. Houd de aan/uit-knop ingedrukt > "Overschakelen naar bureaublad".
+2. Download SmallGiveawayBike2-SteamDeck.tar.gz (bijvoorbeeld met Firefox, ingelogd op GitHub).
+3. Open de map Downloads, klik rechts op het bestand > "Hier uitpakken".
+4. Open de uitgepakte map en dubbelklik op "Installeer op Steam Deck".
+   (Vraagt hij of je het wilt uitvoeren: kies "Uitvoeren".)
+5. Steam gaat even dicht en weer open. Daarna staat Small Giveaway Bike II in je bibliotheek
+   (tabblad "Niet-Steam"), met plaatjes.
+6. Terug naar de gamemodus en spelen.
+
+Het spel staat daarna in ~/Games/SmallGiveawayBike2. Opslag en instellingen staan in
+~/.local/share/SmallGiveawayBike2/SGB2/.
+
+Besturing: de knoppen van de Deck werken als controller (zie LEESMIJ.txt).
+Lukt het toevoegen niet: Steam > Games > "Niet-Steam-game toevoegen" > kies ~/Games/SmallGiveawayBike2/start.sh
