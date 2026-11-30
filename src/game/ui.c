@@ -339,8 +339,8 @@ void ui_minimap(int w, int h, V3 pl, float yaw, const V3 *marks, const int *mcol
     float cx = x0 + size * 0.5f, cy = y0 + size * 0.5f;
     r_rect(x0 - 3, y0 - 3, size + 6, size + 6, 0, 0, 0, 170);
     r_rect(x0, y0, size, size, 26, 30, 36, 220);
-#define MX(x) (cx + ((x) - pl.x) * sc)
-#define MZ(z) (cy - ((z) - pl.z) * sc)
+#define MX(q_) (cx + ((q_) - pl.x) * sc)
+#define MZ(q_) (cy - ((q_) - pl.z) * sc)
 #define CLIPR(x, y, ww, hh, r, g, b) do { float ax = fmaxf(x, x0), ay = fmaxf(y, y0), bx = fminf((x) + (ww), x0 + size), by = fminf((y) + (hh), y0 + size); \
     if (bx > ax && by > ay) r_rect(ax, ay, bx - ax, by - ay, r, g, b, 255); } while (0)
     CLIPR(MX(-160), MZ(8), 320 * sc, 16 * sc, 75, 75, 80);

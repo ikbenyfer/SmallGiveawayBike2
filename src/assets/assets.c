@@ -334,13 +334,11 @@ void assets_start(int quality) {
     }
     txt = util_read_file(util_path("data/models/weapons.txt", p, sizeof p), NULL);
     if (txt) {
-        char *line = strtok(txt, "
-");
+        char *line = strtok(txt, "\n");
         while (line && A.nmodel < ASSET_MAX_MODELS) {
             ModelJob *mj = &A.mj[A.nmodel];
             if (sscanf(line, "%47s", mj->name) == 1) A.nmodel++;
-            line = strtok(NULL, "
-");
+            line = strtok(NULL, "\n");
         }
         free(txt);
     }
