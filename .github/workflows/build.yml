@@ -10,11 +10,55 @@ on:
         default: false
 
 jobs:
-  windows:
-    name: Windows-versie (x64, MinGW, SDL2)
+  assets:
+    name: Assets (textures + Blender-modellen)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: Pakketten
+        timeout-minutes: 30
+        run: bash tools/ci/apt_install.sh python3-numpy python3-pil xz-utils libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libegl1
+
+      - name: Blender 4.2 LTS (gecachet; alleen bouwgereedschap, zie ADR 0002)
+        id: bcache
+        uses: actions/cache@v4
+        with:
+          path: blender
+          key: blender-4.2.3-linux-x64
+
+      - name: Blender ophalen
+        if: steps.bcache.outputs.cache-hit != 'true'
+        run: |
+          for i in 1 2 3; do
+            curl -fsSL https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz -o blender.tar.xz && break
+            sleep 10
+          done
+          mkdir -p blender && tar xf blender.tar.xz -C blender --strip-components=1
+          rm blender.tar.xz
+
+      - name: Textures maken
+        run: python3 tools/texgen/texgen.py data/textures --size 1024
+
+      - name: Modellen maken in Blender
+        run: blender/blender -b --factory-startup -P tools/blender/buildings.py -- data/models
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data
+          path: data/
+
+  windows:
+    name: Windows-versie (x64, MinGW, SDL2)
+    needs: assets
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: data
+          path: data
 
       - name: MinGW en hulpmiddelen
         timeout-minutes: 30
@@ -52,6 +96,7 @@ jobs:
           cp third_party/SDL2-2.30.9/x86_64-w64-mingw32/bin/SDL2.dll $P/
           cp -r shaders $P/
           cp assets/logo_ii.png $P/data/logo.png
+          cp -r data/textures data/models $P/data/
           cp CREDITS.md $P/
           sed 's/$/\r/' tools/ci/leesmij.txt > $P/LEESMIJ.txt
           zip -qr SmallGiveawayBike2-Windows.zip $P
@@ -67,9 +112,15 @@ jobs:
   shots:
     name: Screenshots (Linux-testbuild, Mesa llvmpipe)
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_tests }}
+    needs: assets
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: data
+          path: data
 
       - name: Pakketten
         timeout-minutes: 30
@@ -86,7 +137,7 @@ jobs:
             src/main.c src/core/*.c src/platform/*.c src/render/*.c src/game/*.c \
             -o build/sgb2 $(sdl2-config --libs) -lm 2>&1 | tee build/linux_compile.log
           test -x build/sgb2
-          mkdir -p build/data && cp -r shaders build/ && cp assets/logo_ii.png build/data/logo.png
+          mkdir -p build/data && cp -r shaders build/ && cp assets/logo_ii.png build/data/logo.png && cp -r data/textures data/models build/data/
 
       - name: Screenshots maken
         timeout-minutes: 20

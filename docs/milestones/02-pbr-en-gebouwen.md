@@ -1,0 +1,39 @@
+# Milestone 02: PBR-materialen en echte gebouwen (v0.0.2)
+
+## Status
+in-progress
+
+## Objective
+Van dozen met patronen naar echte 3D-modellen met echte materialen. Procedurele PBR-textures (albedo, normal, ruwheid, metaal, AO) worden in CI gebakken; gebouwen worden in CI in Blender gemodelleerd en als .glb met 3 LODs geëxporteerd; de engine laadt ze en tekent ze met normal mapping. Daarna SSR, reflection probes, TAA en FXAA.
+
+## Scope
+- `tools/texgen/`: asfalt, stoeptegels, baksteen (3 kleuren), beton, gips, metaal (geverfd), roest, glas, hout, dakpannen, gras, aarde, kozijnverf + detail-normal
+- `tools/blender/`: gebouwen (rijtjeshuis van baksteen, kantoorgebouw, hoog gebouw, winkelpand) met diepe ramen, kozijnen, vensterbanken, balkons, brandtrap, airco's, regenpijpen, winkelpui met etalage en luifel; 3 LODs
+- Engine: cgltf, texture arrays met mipmaps + anisotroop filteren, tangenten, normal + detail-normal mapping, LOD-keuze per afstand, laden op achtergrondthreads
+- Interieur-mapping achter ramen (nep-kamers in de shader)
+- SSR + reflection probes, TAA (met verscherping) + FXAA
+
+## Out of scope
+- De hele wijk (mijlpaal 5), mensen (3), voertuigen (4), regen (7)
+
+## Dependencies
+- **Depends on:** mijlpaal 1, ADR 0002
+- **Blocks:** mijlpaal 3, 4, 5
+
+## Acceptance criteria
+- [ ] CI maakt alle textures en gebouwmodellen (.glb, 3 LODs) zonder fouten — test: workflow `build.yml`
+- [ ] Gebouwen hebben echte diepte: ramen liggen naar binnen, met kozijn en vensterbank — verified by Claude op screenshot `10_gevel_closeup`
+- [ ] Materialen zien er niet vlak of als plastic uit (normal + detail-normal) — verified by Claude + user playtest
+- [ ] Laden blijft < 10 s en het venster reageert altijd — test: `wincheck.ps1`
+- [ ] HIGH 1080p ≥ 30 fps in de testscène op deze pc — test: `wincheck.ps1`
+- [ ] SSR: een natte plas/glas reflecteert de gebouwen — verified by Claude op een screenshot
+- [ ] TAA zonder ghosting bij rondkijken — verified by user playtest
+
+## Exit condition
+Gebruiker start v0.0.2 → ziet een straat met echte gevels (baksteen, kozijnen, balkons, winkelpuien) en materialen die het licht echt vangen; een plas weerspiegelt de gebouwen.
+
+## Test plan
+CI-screenshots (nieuwe close-ups van gevels en materialen), wincheck op deze pc, gebruiker kijkt rond.
+
+## Notes
+- Deel 1: dit vervangt de shader-patronen (`pattern`) uit v0.0.1.
