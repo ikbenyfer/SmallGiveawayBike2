@@ -106,91 +106,103 @@ class MB:
 
 # ------------------------------------------------------------------ auto's
 CARS = {
-    # naam: lengte, breedte, hoogte, wielbasis, wielstraal, bodemvrijheid, kap-eind, dak-begin, dak-eind, kont-begin, deuren, extra
-    "ardent": dict(L=4.75, W=1.84, H=1.46, wb=2.82, wr=0.33, gc=0.16, hood=0.30, roof0=0.43, roof1=0.68, deck=0.80, doors=4, extra=None),
-    "volta_cab": dict(L=4.80, W=1.85, H=1.50, wb=2.86, wr=0.33, gc=0.17, hood=0.29, roof0=0.42, roof1=0.69, deck=0.80, doors=4, extra="taxi"),
-    "interceptor": dict(L=4.95, W=1.90, H=1.48, wb=2.95, wr=0.34, gc=0.15, hood=0.31, roof0=0.44, roof1=0.68, deck=0.81, doors=4, extra="police"),
-    "kestrel_gt": dict(L=4.45, W=1.95, H=1.20, wb=2.60, wr=0.34, gc=0.11, hood=0.38, roof0=0.52, roof1=0.70, deck=0.78, doors=2, extra="sport"),
+    # L lengte, W breedte, H hoogte, wb wielbasis, wr wielstraal, gc bodemvrijheid,
+    # hood = eind motorkap/begin voorruit, roof0/roof1 = dak, deck = begin kofferbak (fractie van L), belt = gordellijn (fractie van H)
+    "ardent": dict(L=4.75, W=1.84, H=1.46, wb=2.82, wr=0.33, gc=0.15, hood=0.31, roof0=0.44, roof1=0.70, deck=0.82, belt=0.62, doors=4, extra=None),
+    "volta_cab": dict(L=4.82, W=1.85, H=1.50, wb=2.86, wr=0.33, gc=0.16, hood=0.30, roof0=0.43, roof1=0.71, deck=0.83, belt=0.62, doors=4, extra="taxi"),
+    "interceptor": dict(L=4.98, W=1.90, H=1.48, wb=2.95, wr=0.34, gc=0.15, hood=0.32, roof0=0.45, roof1=0.70, deck=0.82, belt=0.62, doors=4, extra="police"),
+    "kestrel_gt": dict(L=4.45, W=1.96, H=1.20, wb=2.62, wr=0.34, gc=0.11, hood=0.40, roof0=0.53, roof1=0.63, deck=0.90, belt=0.60, doors=2, extra="sport"),
 }
 
 
-def car_section(spec, u):
-    """Doorsnede op lengte-fractie u (0 = neus, 1 = achterkant): (z_onder, z_band, z_boven, halve breedte, tumblehome)."""
+def sm(x):
+    x = max(0.0, min(1.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def car_profile(spec, u):
+    """Zijprofiel en bovenaanzicht op lengte-fractie u (0 = neus, 1 = achterkant).
+    Geeft (bodem, gordellijn, dakhoogte, halve breedte)."""
     L, W, H, gc = spec["L"], spec["W"], spec["H"], spec["gc"]
     hood, r0, r1, deck = spec["hood"], spec["roof0"], spec["roof1"], spec["deck"]
-    sport = spec["extra"] == "sport"
-    belt = H * (0.56 if not sport else 0.6)
-    # bovenlijn: neus -> motorkap -> voorruit -> dak -> achterruit -> kofferbak -> achterkant
-    nose_z = belt - 0.12
-    if u < 0.04:
-        top = nose_z + (belt - 0.02 - nose_z) * (u / 0.04) ** 0.5
-    elif u < hood:
-        top = belt - 0.02 + 0.06 * (u - 0.04) / (hood - 0.04)
-    elif u < r0:
+    belt = spec["belt"] * H
+    fast = spec["extra"] == "sport"
+    if u < 0.04:                                    # afgeronde neus
+        top = belt - 0.07 + 0.065 * math.sin(u / 0.04 * math.pi / 2)
+    elif u < hood:                                  # motorkap, licht oplopend
+        top = belt - 0.005 + 0.05 * sm((u - 0.04) / (hood - 0.04))
+    elif u < r0:                                    # voorruit (schuin, iets bol)
         t = (u - hood) / (r0 - hood)
-        top = belt + 0.04 + (H - belt - 0.04) * (1 - (1 - t) ** 1.6)
-    elif u < r1:
+        top = belt + 0.045 + (H - belt - 0.045) * (1 - (1 - t) ** 1.7)
+    elif u < r1:                                    # dak met lichte welving
         t = (u - r0) / (r1 - r0)
-        top = H - 0.02 * (2 * t - 1) ** 2
-    elif u < deck:
+        top = H - 0.025 * (2 * t - 1) ** 2
+    elif u < deck:                                  # achterruit (sport: lange fastback)
         t = (u - r1) / (deck - r1)
-        top = H - (H - belt - 0.06) * t ** 1.2
-    elif u < 0.97:
-        top = belt + 0.06 - 0.02 * (u - deck) / (0.97 - deck)
-    else:
-        top = belt + 0.04 - (belt - 0.25) * ((u - 0.97) / 0.03) ** 2
-    # onderkant: wielkasten
-    bot = gc
-    f_ax, r_ax = (L - spec["wb"]) * 0.47 / L, (L - spec["wb"]) * 0.47 / L + spec["wb"] / L
-    for ax in (f_ax, r_ax):
+        top = H - (H - belt - 0.06) * (t ** (1.0 if fast else 1.5))
+    elif u < 0.965:                                 # kofferbak
+        top = belt + 0.06 - 0.03 * sm((u - deck) / (0.965 - deck))
+    else:                                           # afgeronde achterkant
+        top = belt + 0.03 - 0.10 * math.sin((u - 0.965) / 0.035 * math.pi / 2)
+    bot = gc + 0.07 * (1 - sm(u / 0.03)) + 0.05 * sm((u - 0.97) / 0.03)
+    # bovenaanzicht: afgeronde hoeken voor en achter
+    hw = W / 2
+    if u < 0.07:
+        hw *= 1.0 - 0.22 * (1 - u / 0.07) ** 2.4
+    if u > 0.93:
+        hw *= 1.0 - 0.16 * ((u - 0.93) / 0.07) ** 2.4
+    return bot, belt, top, hw
+
+
+def axle_u(spec):
+    L = spec["L"]
+    f = (L - spec["wb"]) * 0.47 / L
+    return f, f + spec["wb"] / L
+
+
+def car_point(spec, u, a, flare=True):
+    """Punt op de carrosserie: u langs de auto, a rondom de doorsnede (0 = onder rechts .. 1 = onder links).
+    Geeft (punt, s) met s = 0..1 hoogte-parameter langs de zijkant/het dak (0.55 = gordellijn, > 0.82 = dakmidden)."""
+    L = spec["L"]
+    bot, belt, top, hw = car_profile(spec, u)
+    side = 1.0 if a < 0.5 else -1.0
+    t = a / 0.5 if a < 0.5 else (1 - a) / 0.5          # 0 = onderkant midden, 1 = dakmidden
+    cab = sm((top - belt - 0.05) / 0.25)                 # 0 bij motorkap/kofferbak, 1 bij de cabine
+    tumble = 1.0 - 0.22 * cab
+    if t < 0.12:                                         # onderkant naar de dorpel
+        q = t / 0.12
+        x = hw * (0.82 + 0.16 * math.sin(q * math.pi / 2))
+        z = bot + 0.04 * q
+    elif t < 0.55:                                       # zijkant tot de gordellijn, licht bol
+        q = (t - 0.12) / 0.43
+        x = hw * (0.98 + 0.02 * math.sin(q * math.pi))
+        z = bot + 0.04 + (belt - bot - 0.04) * q
+    elif t < 0.82:                                       # raamband (cabine) of schouder (motorkap)
+        q = (t - 0.55) / 0.27
+        x = hw * (0.985 - (0.985 - tumble) * q ** 0.9)
+        z = belt + (top - belt - 0.035 * cab - 0.01) * (q ** (0.9 if cab > 0.5 else 0.6))
+    else:                                                # dak / motorkap-midden
+        q = (t - 0.82) / 0.18
+        x = hw * tumble * (1 - q) * (1 + 0.0 * q)
+        z = top - (0.035 * cab + 0.01) * (1 - q) ** 2
+    # wielkasten: alleen de onderste zijkant gaat omhoog rond het wiel
+    fu, ru = axle_u(spec)
+    for ax in (fu, ru):
         dx = (u - ax) * L
-        rr = spec["wr"] + 0.06
-        if abs(dx) < rr:
-            bot = max(bot, spec["wr"] + math.sqrt(max(0.0, rr * rr - dx * dx)) * 0.9)
-    # neus en kont lager en ronder
-    if u < 0.03:
-        bot = max(bot, gc + 0.15 * (1 - u / 0.03))
-    if u > 0.975:
-        bot = max(bot, gc + 0.12 * (u - 0.975) / 0.025)
-    hw = W / 2 * (1.0 - 0.10 * max(0.0, 1 - u / 0.12) ** 2 - 0.06 * max(0.0, (u - 0.9) / 0.1) ** 2)
-    in_cabin = hood < u < deck
-    tumble = 0.78 if in_cabin else 0.95
-    return bot, belt, top, hw, tumble
+        rr = spec["wr"] + 0.075
+        if abs(dx) < rr and t < 0.42:
+            arch = spec["wr"] + math.sqrt(max(0.0, rr * rr - dx * dx)) * 0.96
+            if z < arch:
+                z = arch
+                if flare and spec["extra"] == "sport":
+                    x *= 1.025
+    return Vector((side * x, -L / 2 + u * L, z)), t
 
 
 def build_car(name, spec):
     L = spec["L"]
-    NU, NV = 120, 48
-    # punten: rondgang per doorsnede (van onder-midden via rechts, dak, links terug)
-    grid = []
-    for i in range(NU + 1):
-        u = i / NU
-        bot, belt, top, hw, tumble = car_section(spec, u)
-        y = -L / 2 + u * L
-        ring = []
-        for k in range(NV + 1):
-            a = k / NV                       # 0 = onder rechts ... 1 = onder links
-            if a < 0.5:
-                side, t = 1.0, a / 0.5
-            else:
-                side, t = -1.0, (1 - a) / 0.5
-            # t: 0 onderkant .. 1 dakmidden ; superellips-achtig profiel
-            if t < 0.15:                     # onderkant naar zijkant
-                z = bot + 0.03 * (t / 0.15)
-                x = hw * (0.75 + 0.25 * math.sin(t / 0.15 * math.pi / 2))
-            elif t < 0.55:                   # zijkant tot de band
-                s = (t - 0.15) / 0.4
-                z = bot + 0.03 + (belt - bot - 0.03) * s
-                x = hw * (1.0 - 0.02 * (2 * s - 1) ** 2)
-            else:                            # boven de band: ruit/stijlen tot het dak (tumblehome)
-                s = (t - 0.55) / 0.45
-                z = belt + (top - belt) * math.sin(s * math.pi / 2) ** 0.8
-                x = hw * (1.0 - (1.0 - tumble) * s ** 1.2) * math.cos(s * math.pi / 2) ** 0.35
-                if top - belt < 0.12:        # motorkap/kofferbak: geen kas
-                    x = hw * math.cos(s * math.pi / 2) ** 0.5
-                    z = belt + (top - belt) * math.sin(s * math.pi / 2)
-            ring.append(Vector((side * x, y, z)))
-        grid.append(ring)
+    NU, NV = 140, 56
+    grid = [[car_point(spec, i / NU, k / NV) for k in range(NV + 1)] for i in range(NU + 1)]
     parts = {}
 
     def pmb(p):
@@ -198,130 +210,157 @@ def build_car(name, spec):
             parts[p] = MB()
         return parts[p]
 
-    f_ax = -L / 2 + (L - spec["wb"]) * 0.47
-    r_ax = f_ax + spec["wb"]
+    hood, r0, r1, deck = spec["hood"], spec["roof0"], spec["roof1"], spec["deck"]
+    fu, ru = axle_u(spec)
+    door0 = fu + (spec["wr"] + 0.14) / L
+    door1 = ru - (spec["wr"] + 0.14) / L
+    bpil = (r0 + r1) / 2 if spec["doors"] == 4 else None
     for i in range(NU):
         u = (i + 0.5) / NU
-        bot, belt, top, hw, tumble = car_section(spec, u)
+        bot, belt, top, hw = car_profile(spec, u)
         for k in range(NV):
-            q = [grid[i][k], grid[i + 1][k], grid[i + 1][k + 1], grid[i][k + 1]]
+            q = [grid[i][k][0], grid[i + 1][k][0], grid[i + 1][k + 1][0], grid[i][k + 1][0]]
+            t = (grid[i][k][1] + grid[i][k + 1][1]) * 0.5
             c = sum(q, Vector()) / 4
-            a = (k + 0.5) / NV
-            t = a / 0.5 if a < 0.5 else (1 - a) / 0.5
-            upper = t > 0.55
             part, m = "SHELL", "carpaint"
-            # ruiten
-            cabin = spec["roof0"] - 0.1 < u < spec["roof1"] + 0.1
-            pillar = False
-            if upper and spec["hood"] + 0.01 < u < spec["deck"] - 0.01 and top - belt > 0.15:
-                side_win = t < 0.93 and spec["roof0"] + 0.015 < u < spec["roof1"] - 0.015
-                bpil = abs(u - (spec["roof0"] + spec["roof1"]) / 2) < 0.012 and spec["doors"] == 4
-                ws = u < spec["roof0"] and t < 0.985 and t > 0.62
-                rw = u > spec["roof1"] and t < 0.985 and t > 0.62
-                if (side_win and not bpil) or ws or rw:
-                    part, m = "GLASS", "glass_car"
-                else:
-                    pillar = True
-            if part != "GLASS":
-                if u < spec["hood"] and c.z > belt - 0.06 and t > 0.5:
+            win_side = r0 + 0.012 < u < r1 - 0.012 and 0.585 < t < 0.785
+            win_front = hood + 0.012 < u < r0 - 0.004 and t > 0.835
+            win_rear = r1 + 0.006 < u < deck - 0.012 and t > 0.835
+            if bpil is not None and abs(u - bpil) < 0.009:
+                win_side = False
+            if spec["extra"] == "sport" and r0 + 0.012 < u < deck - 0.03 and 0.585 < t < 0.785:
+                win_side = u < r1 + 0.08          # klein zijruitje achter
+            if win_side or win_front or win_rear:
+                part, m = "GLASS", "glass_car"
+            else:
+                # raamlijsten en stijlen zwart
+                frame = (r0 - 0.01 < u < r1 + 0.01 and (0.56 < t < 0.585 or 0.785 < t < 0.81)) or \
+                        (bpil is not None and abs(u - bpil) < 0.009 and 0.56 < t < 0.81)
+                if frame:
+                    m = "plastic_black"
+                elif t < 0.12:
+                    m = "plastic_black"                       # onderkant/dorpel
+                if u < hood - 0.005 and t > 0.62 and u > 0.035:
                     part = "HOOD"
-                elif u > spec["deck"] and c.z > belt - 0.04 and t > 0.5 and u < 0.97:
+                elif u > deck + 0.005 and t > 0.62 and u < 0.962:
                     part = "TRUNK"
-                elif u < 0.055 and c.z < belt - 0.1:
+                elif u < 0.045 and t < 0.6:
                     part = "BUMPER_F"
-                elif u > 0.945 and c.z < belt - 0.08:
+                elif u > 0.958 and t < 0.6:
                     part = "BUMPER_R"
-                elif not upper and t > 0.15:
-                    door0 = (f_ax + spec["wr"] + 0.12 + L / 2) / L
-                    door1 = (r_ax - spec["wr"] - 0.12 + L / 2) / L
-                    mid = (door0 + door1) / 2 if spec["doors"] == 4 else door1
-                    sd = "R" if a < 0.5 else "L"    # +x = links van de auto (voorkant -Y)
+                elif 0.12 < t < 0.585:
                     sd = "L" if c.x > 0 else "R"
-                    if door0 < u < mid - 0.003 and c.z > bot + 0.06:
+                    mid = bpil if bpil is not None else door1
+                    if door0 < u < mid - 0.004 and c.z > bot + 0.05:
                         part = "DOOR_F" + sd
-                    elif spec["doors"] == 4 and mid + 0.003 < u < door1 and c.z > bot + 0.06:
+                    elif bpil is not None and mid + 0.004 < u < door1 and c.z > bot + 0.05:
                         part = "DOOR_R" + sd
-                # lampen, grille, zwarte onderrand
-                if u < 0.025 and belt - 0.16 < c.z < belt - 0.02 and abs(c.x) > hw * 0.45:
-                    m = "light_head"
-                elif u < 0.025 and belt - 0.3 < c.z < belt - 0.12 and abs(c.x) < hw * 0.4:
-                    m = "plastic_black"
-                elif u > 0.975 and belt - 0.18 < c.z < belt - 0.02 and abs(c.x) > hw * 0.5:
-                    m = "light_tail"
-                elif u > 0.975 and belt - 0.18 < c.z < belt - 0.02 and abs(c.x) > hw * 0.4:
-                    m = "light_ind"
-                elif t < 0.17:
-                    m = "plastic_black"
-                elif pillar and spec["extra"] != "taxi":
-                    m = "plastic_black" if (t < 0.93 and spec["roof0"] < u < spec["roof1"]) else "carpaint"
             pmb(part).face(q, m)
-    # bodem dicht
     sh = pmb("SHELL")
-    for i in range(NU):
-        sh.face([grid[i][NV], grid[i + 1][NV], grid[i + 1][0], grid[i][0]], "plastic_black", smooth=False)
-    # interieur: stoelen, dashboard, stuur, binnenspiegel, middenconsole
-    it = pmb("INTERIOR")
-    cab0 = -L / 2 + spec["roof0"] * L
-    floor = spec["gc"] + 0.18
-    belt = car_section(spec, 0.5)[1]
-    seat_rows = [cab0 + 0.55] + ([cab0 + 1.45] if spec["doors"] == 4 else [])
-    for ri, sy in enumerate(seat_rows):
-        for sx in ((-0.38, 0.38) if ri == 0 else (-0.42, 0.0, 0.42)):
-            w = 0.48 if ri == 0 else 0.36
-            it.box((sx, sy, floor + 0.2), (w, 0.5, 0.12), "interior")
-            it.box((sx, sy + 0.24, floor + 0.55), (w, 0.12, 0.62), "interior")
-            if ri == 0:
-                it.box((sx, sy + 0.26, floor + 0.95), (0.22, 0.1, 0.18), "interior")
-    it.box((0, cab0 - 0.05, belt - 0.05), (spec["W"] * 0.82, 0.45, 0.18), "plastic_black")     # dashboard
-    it.box((0, cab0 + 0.4, floor + 0.15), (0.2, 0.8, 0.25), "plastic_black")                   # middenconsole
-    sw_c = Vector((0.38, cab0 + 0.18, belt + 0.02))
-    it.lathe([(0.17, -0.015), (0.19, 0.0), (0.17, 0.015), (0.15, 0.0), (0.17, -0.015)], sw_c, (0, 1, -0.6), 20, "plastic_black")
-    it.tube(sw_c, sw_c + Vector((0, -0.25, -0.15)), 0.025, "plastic_black")
-    it.box((0, cab0 + 0.05, car_section(spec, 0.5)[2] - 0.06), (0.22, 0.03, 0.06), "chrome")    # binnenspiegel
-    # buitenspiegels
+    for i in range(NU):            # bodem dicht
+        sh.face([grid[i][NV][0], grid[i + 1][NV][0], grid[i + 1][0][0], grid[i][0][0]], "plastic_black", smooth=False)
+    # neus en kont dichtmaken (waaier naar het midden)
+    for i, nm in ((0, "BUMPER_F"), (NU, "BUMPER_R")):
+        ring = [g[0] for g in grid[i]]
+        cen = sum(ring, Vector()) / len(ring)
+        for k in range(NV):
+            pmb(nm).face([cen, ring[k + 1], ring[k]] if i == 0 else [cen, ring[k], ring[k + 1]], "carpaint")
+    bot_f, belt_f, top_f, hw_f = car_profile(spec, 0.02)
+    yf = -L / 2
+    # koplampen (lenzen), grille, mistlampen, kenteken
+    for sx in (-1, 1):
+        lx = sx * (hw_f - 0.27)
+        f = pmb("BUMPER_F")
+        f.box((lx, yf + 0.045, belt_f - 0.07), (0.36, 0.09, 0.11), "light_head")
+        f.box((lx + sx * 0.2, yf + 0.06, belt_f - 0.07), (0.06, 0.08, 0.1), "light_ind")
+        f.box((sx * (hw_f - 0.25), yf + 0.03, bot_f + 0.15), (0.16, 0.05, 0.06), "light_head")
+    pmb("BUMPER_F").box((0, yf + 0.02, belt_f - 0.15), (0.78 if spec["extra"] != "sport" else 0.6, 0.05, 0.15), "plastic_black")
+    pmb("BUMPER_F").box((0, yf + 0.015, bot_f + 0.12), (0.9, 0.04, 0.09), "plastic_black")
+    pmb("BUMPER_F").box((0, yf - 0.005, bot_f + 0.24), (0.52, 0.01, 0.11), "plate")
+    bot_r, belt_r, top_r, hw_r = car_profile(spec, 0.98)
+    yr = L / 2
+    for sx in (-1, 1):
+        r = pmb("BUMPER_R")
+        r.box((sx * (hw_r - 0.2), yr - 0.04, belt_r - 0.04), (0.34, 0.08, 0.12), "light_tail")
+        r.box((sx * (hw_r - 0.42), yr - 0.04, belt_r - 0.04), (0.08, 0.07, 0.1), "light_ind")
+        r.box((sx * 0.35, yr + 0.0, bot_r + 0.08), (0.08, 0.1, 0.06), "chrome")      # uitlaat
+    pmb("TRUNK").box((0, yr + 0.0, belt_r - 0.12), (0.52, 0.012, 0.11), "plate")
+    # buitenspiegels aan de A-stijl
+    ya = -L / 2 + (hood + 0.035) * L
+    b_a, belt_a, top_a, hw_a = car_profile(spec, hood + 0.035)
     for sx in (-1, 1):
         mb = pmb("SHELL")
-        mb.box((sx * (spec["W"] / 2 + 0.07), cab0 + 0.05, belt + 0.06), (0.14, 0.1, 0.11), "carpaint")
-        mb.box((sx * (spec["W"] / 2 + 0.07), cab0 + 0.105, belt + 0.06), (0.11, 0.005, 0.08), "chrome")
+        mb.box((sx * (hw_a + 0.03), ya, belt_a + 0.05), (0.06, 0.05, 0.04), "plastic_black")
+        mb.box((sx * (hw_a + 0.11), ya + 0.01, belt_a + 0.08), (0.14, 0.09, 0.11), "carpaint")
+        mb.box((sx * (hw_a + 0.11), ya + 0.058, belt_a + 0.08), (0.11, 0.006, 0.08), "chrome")
+        # deurgrepen
+        mid = bpil if bpil is not None else door1
+        for u in [(door0 + mid) / 2 + 0.04] + ([(mid + door1) / 2 + 0.04] if bpil is not None else []):
+            gx = car_profile(spec, u)[3] + 0.005
+            mb.box((sx * gx, -L / 2 + u * L, belt_a - 0.07), (0.02, 0.14, 0.03), "chrome")
+    # interieur
+    it = pmb("INTERIOR")
+    cab0 = -L / 2 + r0 * L
+    floor = spec["gc"] + 0.17
+    belt = car_profile(spec, 0.5)[1]
+    rows = [cab0 + 0.45] + ([cab0 + 1.3] if spec["doors"] == 4 else [])
+    for ri, sy in enumerate(rows):
+        for sx in ((-0.37, 0.37) if ri == 0 else (-0.4, 0.0, 0.4)):
+            w = 0.46 if ri == 0 else 0.4
+            # zitting en rugleuning, iets schuin en afgerond via kleine blokjes
+            it.box((sx, sy, floor + 0.18), (w, 0.5, 0.1), "interior")
+            it.box((sx, sy + 0.05, floor + 0.24), (w * 0.8, 0.4, 0.04), "interior")
+            for j in range(4):
+                it.box((sx, sy + 0.24 + j * 0.025, floor + 0.3 + j * 0.13), (w * (0.98 - 0.04 * j), 0.1, 0.14), "interior")
+            if ri == 0:
+                it.box((sx, sy + 0.33, floor + 0.88), (0.24, 0.1, 0.17), "interior")
+    it.box((0, cab0 - 0.12, belt - 0.03), (spec["W"] * 0.84, 0.5, 0.14), "plastic_black")     # dashboard
+    it.box((0, cab0 - 0.3, belt + 0.02), (spec["W"] * 0.8, 0.2, 0.04), "plastic_black")       # dashboard-top
+    it.box((0.37, cab0 - 0.0, belt + 0.03), (0.3, 0.05, 0.12), "plastic_black")                 # instrumenten
+    it.box((0, cab0 + 0.25, floor + 0.12), (0.22, 0.9, 0.22), "plastic_black")                  # middenconsole
+    sw = Vector((0.37, cab0 + 0.08, belt + 0.0))
+    it.lathe([(0.17, -0.015), (0.19, 0.0), (0.17, 0.015), (0.15, 0.0), (0.17, -0.015)], sw, (0, 1, -0.75), 24, "plastic_black")
+    it.tube(sw, sw + Vector((0, -0.28, -0.2)), 0.024, "plastic_black")
+    it.box((0, cab0 + 0.02, car_profile(spec, r0 + 0.02)[2] - 0.08), (0.24, 0.03, 0.06), "chrome")   # binnenspiegel
     # extra's
-    roof_z = car_section(spec, 0.55)[2]
+    roof_z = car_profile(spec, (r0 + r1) / 2)[2]
+    ym = -L / 2 + (r0 + r1) / 2 * L
     if spec["extra"] == "taxi":
-        pmb("SHELL").box((0, -L / 2 + 0.55 * L, roof_z + 0.13), (0.8, 0.28, 0.24), "light_taxi")
+        pmb("SHELL").box((0, ym, roof_z + 0.02), (0.9, 0.3, 0.04), "plastic_black")
+        pmb("SHELL").box((0, ym, roof_z + 0.13), (0.75, 0.26, 0.2), "light_taxi")
     if spec["extra"] == "police":
         lb = pmb("SHELL")
-        lb.box((0, -L / 2 + 0.5 * L, roof_z + 0.06), (1.2, 0.28, 0.1), "plastic_black")
-        lb.box((-0.32, -L / 2 + 0.5 * L, roof_z + 0.14), (0.5, 0.24, 0.08), "light_red")
-        lb.box((0.32, -L / 2 + 0.5 * L, roof_z + 0.14), (0.5, 0.24, 0.08), "light_blue")
-        pmb("BUMPER_F").box((0, -L / 2 - 0.12, spec["gc"] + 0.35), (1.0, 0.08, 0.3), "plastic_black")   # pushbar
+        lb.box((0, ym, roof_z + 0.03), (1.25, 0.3, 0.06), "plastic_black")
+        lb.box((-0.33, ym, roof_z + 0.1), (0.55, 0.26, 0.09), "light_red")
+        lb.box((0.33, ym, roof_z + 0.1), (0.55, 0.26, 0.09), "light_blue")
+        pmb("BUMPER_F").box((0, yf - 0.1, spec["gc"] + 0.35), (1.0, 0.06, 0.3), "plastic_black")   # pushbar
     if spec["extra"] == "sport":
         sp = pmb("TRUNK")
-        dz = car_section(spec, 0.9)[2]
-        sp.box((0, L / 2 - 0.25, dz + 0.22), (1.5, 0.28, 0.03), "plastic_black")
+        dz = car_profile(spec, 0.95)[2]
+        sp.box((0, L / 2 - 0.2, dz + 0.2), (1.5, 0.26, 0.025), "plastic_black")
         for sx in (-0.5, 0.5):
-            sp.box((sx, L / 2 - 0.22, dz + 0.11), (0.04, 0.15, 0.22), "plastic_black")
-    # kentekens
-    pmb("BUMPER_F").box((0, -L / 2 - 0.005, spec["gc"] + 0.3), (0.52, 0.01, 0.11), "plate")
-    pmb("BUMPER_R").box((0, L / 2 + 0.005, belt - 0.25), (0.52, 0.01, 0.11), "plate")
+            sp.box((sx, L / 2 - 0.18, dz + 0.1), (0.035, 0.14, 0.2), "plastic_black")
+        for sx in (-1, 1):   # luchtinlaat in de zijkant
+            pmb("SHELL").box((sx * (car_profile(spec, ru - 0.12)[3] + 0.0), -L / 2 + (ru - 0.12) * L, 0.55), (0.03, 0.3, 0.12), "plastic_black")
     objs = {}
     for pname, mb in parts.items():
         ob = mb.build(pname)
-        # naden: elk paneel een fractie naar zijn midden (zichtbare spleet)
         if pname.startswith(("HOOD", "TRUNK", "DOOR", "BUMPER")):
             cen = sum((v.co for v in ob.data.vertices), Vector()) / max(1, len(ob.data.vertices))
             for v in ob.data.vertices:
                 d = v.co - cen
-                v.co = cen + Vector((d.x * 0.995, d.y * 0.993, d.z * 0.995))
+                v.co = cen + Vector((d.x * 0.996, d.y * 0.994, d.z * 0.996))
         objs[pname] = ob
     # LOD1: hele auto in één, grof
     lod = MB()
-    for i in range(0, NU, 4):
-        j = min(i + 4, NU)
+    st = 5
+    for i in range(0, NU, st):
+        j = min(i + st, NU)
         for k in range(0, NV, 2):
-            q = [grid[i][k], grid[j][k], grid[j][k + 2], grid[i][k + 2]]
-            u = (i + 2) / NU
-            t = (k + 1) / NV
-            t = t / 0.5 if t < 0.5 else (1 - t) / 0.5
-            win = t > 0.6 and spec["roof0"] - 0.05 < u < spec["roof1"] + 0.05 and t < 0.95
+            q = [grid[i][k][0], grid[j][k][0], grid[j][k + 2][0], grid[i][k + 2][0]]
+            u = (i + st / 2) / NU
+            t = grid[i][k + 1][1]
+            win = 0.585 < t < 0.785 and r0 < u < r1 or (t > 0.835 and (hood < u < r0 or r1 < u < deck))
             lod.face(q, "glass_car" if win else "carpaint")
     lod.build("SHELL_LOD1")
     return objs
@@ -433,6 +472,12 @@ def preview(name, wheel_pos, wr):
             bsdf.inputs["Base Color"].default_value = PREVIEW_COL.get(m.name, (0.4, 0.4, 0.4, 1))
             bsdf.inputs["Roughness"].default_value = 0.08 if m.name in ("glass_car", "chrome", "carpaint") else 0.6
             bsdf.inputs["Metallic"].default_value = 1.0 if m.name in ("chrome", "disc") else 0.0
+            if m.name == "glass_car":   # doorzichtig in de voorbeeldweergave (zoals in het spel)
+                for nm in ("Transmission Weight", "Transmission"):
+                    if nm in bsdf.inputs:
+                        bsdf.inputs[nm].default_value = 1.0
+                bsdf.inputs["Base Color"].default_value = (0.8, 0.85, 0.9, 1)
+                bsdf.inputs["Roughness"].default_value = 0.02
     wheel = bpy.data.objects.get("WHEEL")
     lod = bpy.data.objects.get("SHELL_LOD1")
     if lod:
