@@ -35,13 +35,16 @@ static struct {
     GLuint p_ssr, p_ssr_comp, p_taa, p_fxaa, p_gbuf_skin, p_shadow_skin, p_glass;
     float time, clock_ext;
     int has_clock;
-    GLuint p_part, part_vao, part_vbo;
+    GLuint p_part, part_vao, part_vbo, p_bdown, p_bup;
+    GLuint fb_bl[6], t_bl[6];
+    int bl_w[6], bl_h[6], nbl;
+    float dof_focus, dof_range;
     int npart;
     GLuint t_bones;
     int bone_rows;
     GLuint fb_ssr, t_ssr, fb_taa[2], t_taa[2], fb_ldr, t_ldr;
     int taa_idx, taa_reset, ldr_w, ldr_h;
-    M4 prev_vp;
+    M4 prev_vp, prev_vp_mb;
     M4 nc_vp[4];
     float nc_split[4], nc_width[4], nc_depth[4];
 
@@ -205,6 +208,7 @@ static void destroy_screen_targets(void) {
     delete_tex(&R.t_depth); delete_tex(&R.t_hdr); delete_tex(&R.t_hdr_depth); delete_tex(&R.t_ao[0]); delete_tex(&R.t_ao[1]);
     delete_fb(&R.fb_ssr); delete_tex(&R.t_ssr); delete_fb(&R.fb_ldr); delete_tex(&R.t_ldr);
     for (int i = 0; i < 2; i++) { delete_fb(&R.fb_taa[i]); delete_tex(&R.t_taa[i]); }
+    for (int i = 0; i < 6; i++) { delete_fb(&R.fb_bl[i]); delete_tex(&R.t_bl[i]); }
     R.vram_screen = 0;
 }
 
@@ -268,6 +272,20 @@ static int create_screen_targets(void) {
     glBindFramebuffer(GL_FRAMEBUFFER, R.fb_ldr);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, R.t_ldr, 0);
     if (!fb_check("ldr")) return 0;
+    /* bloom-keten: halve resolutie en kleiner */
+    R.nbl = 0;
+    for (int i = 0; i < 6; i++) {
+        int w = R.w >> (i + 1), h = R.h >> (i + 1);
+        if (w < 8 || h < 8) break;
+        R.bl_w[i] = w;
+        R.bl_h[i] = h;
+        R.t_bl[i] = tex2d(GL_R11F_G11F_B10F, w, h, GL_RGB, GL_FLOAT, GL_LINEAR, 4, acc);
+        glGenFramebuffers(1, &R.fb_bl[i]);
+        glBindFramebuffer(GL_FRAMEBUFFER, R.fb_bl[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, R.t_bl[i], 0);
+        if (!fb_check("bloom")) return 0;
+        R.nbl++;
+    }
     R.taa_reset = 1;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     log_msg("schermdoelen: %dx%d (venster %dx%d, schaal %.0f%%), %.1f MB", R.w, R.h, R.win_w, R.win_h, s * 100, R.vram_screen / 1048576.0);
@@ -347,6 +365,12 @@ void rs_preset(RSettings *s, int q) {
     static const float scale[Q_COUNT] = {1.0f, 0.85f, 0.85f, 1.0f, 1.0f};
     s->res_scale = scale[q];
     s->aa = aa[q];
+    s->bloom = 1;
+    s->flare = q >= Q_HIGH;
+    s->mblur = q >= Q_MEDIUM;
+    s->dof = q >= Q_MEDIUM;
+    s->grain = 1;
+    s->ca = q >= Q_HIGH;
     s->ssr = ssr[q];
     s->ssr_steps = ssrs[q];
 }
@@ -396,6 +420,8 @@ int r_init(const RSettings *s, int win_w, int win_h) {
         {&R.p_shadow_skin, "shadow_skin.vert", "shadow.frag"},
         {&R.p_glass, "gbuffer.vert", "glass_fwd.frag"},
         {&R.p_part, "particle.vert", "particle.frag"},
+        {&R.p_bdown, "fullscreen.vert", "bloom_down.frag"},
+        {&R.p_bup, "fullscreen.vert", "bloom_up.frag"},
     };
     int ok = 1;
     for (size_t i = 0; i < sizeof progs / sizeof progs[0]; i++) {
@@ -764,6 +790,7 @@ void r_set_lut(const unsigned char *rgb, int size) {
 }
 
 void r_instant_adapt(int on) { R.instant = on; }
+void r_set_dof(float focus, float range) { R.dof_focus = focus; R.dof_range = range > 0.1f ? range : 0.1f; }
 void r_set_clock(float t) { R.clock_ext = t; R.has_clock = 1; }
 void r_debug_readback(int on) { R.readback = on; }
 
@@ -852,6 +879,10 @@ static void set_sky_uniforms(GLuint p, const RLighting *L) {
     u3v(p, "uSunDir", L->sun_dir);
     u3v(p, "uSunColor", L->sun_color);
     u1f(p, "uSunSize", L->sun_size);
+    u3v(p, "uMoonDir", L->moon_dir);
+    u1f(p, "uCloud", L->cloud);
+    u1f(p, "uSkyTime", R.time);
+    u1f(p, "uNightSky", L->night_sky);
 }
 
 void r_render(const RCamera *cam, const RLighting *L, float dt) {
@@ -931,6 +962,7 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     if (R.has_clock) R.time = R.clock_ext;
     u1f(R.p_gbuf, "uNight", L->night);
     u1f(R.p_gbuf, "uTime", R.time);
+    u1f(R.p_gbuf, "uWet", L->wet);
     u3v(R.p_gbuf, "uCamPos", cam->pos);
     u1i(R.p_gbuf, "uMatA", 0);
     u1i(R.p_gbuf, "uMatN", 1);
@@ -963,6 +995,8 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
         u1i(ps, "uGlassLayer", R.glass_layer);
         u1i(ps, "uHasMats", R.t_mat_a != 0);
         u1i(ps, "uHairLayer", R.hair_layer);
+        u1f(ps, "uTime", R.time);
+        u1f(ps, "uWet", 0.0f);
         glUniform4iv(U(ps, "uClothLayers"), 1, R.cloth_layers);
         glUniform1fv(U(ps, "uTile"), 64, R.mat_tile);
         draw_skinned(R_PASS_GBUF, ps, &vp);
@@ -1199,6 +1233,38 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     R.adapt_idx = nxt;
     R.first_frame = 0;
 
+    /* 6b. bloom-keten: verkleinen, daarna optellend vergroten */
+    if (R.nbl > 0) {
+        glUseProgram(R.p_bdown);
+        u1i(R.p_bdown, "uSrc", 0);
+        GLuint src = final_hdr;
+        int sw = R.w, sh = R.h;
+        for (int i = 0; i < R.nbl; i++) {
+            glBindFramebuffer(GL_FRAMEBUFFER, R.fb_bl[i]);
+            glViewport(0, 0, R.bl_w[i], R.bl_h[i]);
+            bind_tex(0, GL_TEXTURE_2D, src);
+            u2f(R.p_bdown, "uTexel", 1.0f / sw, 1.0f / sh);
+            u1i(R.p_bdown, "uFirst", i == 0);
+            fullscreen();
+            src = R.t_bl[i];
+            sw = R.bl_w[i];
+            sh = R.bl_h[i];
+        }
+        glUseProgram(R.p_bup);
+        u1i(R.p_bup, "uSrc", 0);
+        u1f(R.p_bup, "uRadius", 1.0f);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        for (int i = R.nbl - 1; i > 0; i--) {
+            glBindFramebuffer(GL_FRAMEBUFFER, R.fb_bl[i - 1]);
+            glViewport(0, 0, R.bl_w[i - 1], R.bl_h[i - 1]);
+            bind_tex(0, GL_TEXTURE_2D, R.t_bl[i]);
+            u2f(R.p_bup, "uTexel", 1.0f / R.bl_w[i], 1.0f / R.bl_h[i]);
+            fullscreen();
+        }
+        glDisable(GL_BLEND);
+    }
+
     /* 7. tonemapping + kleurgrading -> scherm (of eerst naar LDR voor FXAA) */
     int fxaa = R.set.aa == AA_FXAA;
     glBindFramebuffer(GL_FRAMEBUFFER, fxaa ? R.fb_ldr : 0);
@@ -1213,7 +1279,28 @@ void r_render(const RCamera *cam, const RLighting *L, float dt) {
     u1i(R.p_tonemap, "uAdapted", 1);
     u1i(R.p_tonemap, "uLut", 2);
     u1f(R.p_tonemap, "uLutSize", (float)R.lut_size);
+    bind_tex(3, GL_TEXTURE_2D, R.nbl > 0 ? R.t_bl[0] : final_hdr);
+    bind_tex(4, GL_TEXTURE_2D, R.nbl > 1 ? R.t_bl[1] : final_hdr);
+    bind_tex(5, GL_TEXTURE_2D, R.t_depth);
+    u1i(R.p_tonemap, "uBloom", 3);
+    u1i(R.p_tonemap, "uBlur1", 4);
+    u1i(R.p_tonemap, "uDepth", 5);
+    /* bloom: ~3% van het licht verstrooid (meer in mist/regen); in het donker valt het vanzelf meer op */
+    u1f(R.p_tonemap, "uBloomAmt", R.set.bloom ? (R.nbl > 0 ? (0.035f + 0.05f * L->rain + 0.4f * L->fog_density) : 0.0f) : 0.0f);
+    u1f(R.p_tonemap, "uBloomNorm", R.nbl > 0 ? 1.0f / R.nbl : 1.0f);
+    u1f(R.p_tonemap, "uFlare", R.set.flare ? 1.0f : 0.0f);
+    u1f(R.p_tonemap, "uMblur", R.set.mblur ? 0.6f : 0.0f);
+    um4(R.p_tonemap, "uInvViewProj", &inv_vp);
+    um4(R.p_tonemap, "uPrevViewProj", &R.prev_vp_mb);
+    um4(R.p_tonemap, "uInvProj", &inv_proj);
+    u1f(R.p_tonemap, "uDofFocus", R.set.dof ? R.dof_focus : 0.0f);
+    u1f(R.p_tonemap, "uDofRange", R.dof_range);
+    u1f(R.p_tonemap, "uGrain", R.set.grain ? 1.0f : 0.0f);
+    u1f(R.p_tonemap, "uCA", R.set.ca ? 1.0f : 0.0f);
+    u1f(R.p_tonemap, "uRain", L->rain);
+    u1f(R.p_tonemap, "uTimeT", R.time);
     fullscreen();
+    R.prev_vp_mb = vp_nojit;
     if (fxaa) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glUseProgram(R.p_fxaa);

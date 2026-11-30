@@ -12,6 +12,7 @@ flat in float vLayer;   // materiaal-laag van de vertex (-1 = van de instantie, 
 
 uniform float uNight;
 uniform float uTime;
+uniform float uWet;      // 0 droog .. 1 kletsnat
 uniform vec3 uCamPos;
 uniform sampler2DArray uMatA;
 uniform sampler2DArray uMatN;
@@ -351,6 +352,25 @@ void main() {
         albedo *= 0.8 + 0.3 * fbm(p.xz * 1.3 + p.y * 0.7);
     }
 
+    // nat: donkerder en gladder; op vlakke stukken plassen die spiegelen (SSR)
+    if (uWet > 0.01 && !window && pat != 7) {
+        float upf = smoothstep(0.6, 0.95, n.y);
+        float puddle = smoothstep(0.55, 0.7, fbm(p.xz * 0.25 + 3.7) + 0.25 * uWet - 0.15) * upf * smoothstep(0.3, 0.8, uWet);
+        float porous = 1.0 - metal;
+        albedo *= mix(1.0, 0.55 + 0.25 * (1.0 - porous), uWet * porous);
+        rough = mix(rough, rough * 0.35, uWet);
+        rough = mix(rough, 0.02, puddle);
+        albedo = mix(albedo, albedo * 0.35, puddle);
+        n = normalize(mix(n, vec3(0.0, 1.0, 0.0), puddle));
+        // regendruppels die in plassen kringen maken
+        if (puddle > 0.1 && uWet > 0.5) {
+            vec2 cell = floor(p.xz * 3.0);
+            float t = fract(uTime * 1.3 + hash12(cell));
+            float r = length(fract(p.xz * 3.0) - 0.5 - (vec2(hash12(cell + 1.3), hash12(cell + 2.1)) - 0.5) * 0.5);
+            float ring = smoothstep(0.03, 0.0, abs(r - t * 0.45)) * (1.0 - t);
+            n = normalize(n + vec3(ring * 0.3, 0.0, ring * 0.3));
+        }
+    }
     oAlbedo = vec4(albedo, ao);
     oNormal = oct_encode(n);
     oMat = vec4(rough, metal, 0.5, window ? 1.0 : (skinflag > 0.5 ? 0.5 : 0.0));

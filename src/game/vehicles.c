@@ -514,8 +514,9 @@ void vehicles_prepare(const RCamera *cam, float night) {
         in.model = m4_mul(m4_translate(db->pos), m4_mul(m4_trs_q(v3(0, 0, 0), q, v3(1, 1, 1)), m4_translate(v3scale(c, -1))));
         r_batch_update(db->batch, &in, 1);
     }
-    r_set_particles(VS.part, VS.npart);
 }
+
+int vehicles_particles(const RParticle **p) { *p = VS.part; return VS.npart; }
 
 void vehicles_lights(RPointLight *out, int *n, int max, float night) {
     for (int i = 0; i < VS.n && *n < max; i++) {

@@ -193,7 +193,7 @@ void main() {
         vec3 F = F_schlick(f0, VoH);
         vec3 spec = D_ggx(NoH, a) * V_smith(NoV, NoL, a) * F;
         vec3 kd = (1.0 - F) * diff_c / PI;
-        float sh = shadow(P, N, view_z, NoL);
+        float sh = shadow(P, N, view_z, NoL) * cloud_shadow(P);
         col += (kd + spec) * uSunColor * NoL * sh;
     }
 

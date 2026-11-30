@@ -32,6 +32,7 @@ typedef struct {
     int aa;               /* AA_OFF, AA_FXAA, AA_TAA */
     int ssr;              /* screen-space reflections 0/1 */
     int ssr_steps;        /* stappen per straal */
+    int bloom, flare, mblur, dof, grain, ca;   /* nabewerking, los aan/uit */
 } RSettings;
 
 void rs_preset(RSettings *s, int quality);
@@ -53,6 +54,11 @@ typedef struct {
     float fog_density, fog_falloff;
     float night;       /* 0..1: ramen en neon aan */
     float sun_size;    /* hoekgrootte in radialen (zachtheid PCSS + zonneschijf) */
+    V3 moon_dir;
+    float cloud;       /* bewolking 0..1 */
+    float wet;         /* natte straten 0..1 */
+    float rain;        /* regen 0..1 (strepen, druppels op de camera) */
+    float night_sky;   /* sterren 0..1 */
 } RLighting;
 
 /* Eén object in een batch. pattern: 0 effen, 1 asfalt, 2 gevel met ramen, 3 stoeptegels, 4 beton */
@@ -112,7 +118,8 @@ void r_set_lut(const unsigned char *rgb, int size);        /* size^3 RGB8 */
 
 void r_render(const RCamera *cam, const RLighting *lit, float dt);
 void r_instant_adapt(int on);                              /* screenshots: belichting meteen goed */
-void r_set_clock(float t);   /* speltijd (verkeerslichten in shader en logica gelijk) */
+void r_set_clock(float t);
+void r_set_dof(float focus_m, float range_m);   /* 0 = uit (cutscenes zetten dit aan) */   /* speltijd (verkeerslichten in shader en logica gelijk) */
 void r_debug_readback(int on);                             /* belichting uitlezen voor F3 (kost een GPU-sync) */
 
 /* Schermvullend plaatje (laadscherm/logo). rgba mag NULL zijn (dan alleen achtergrond). */

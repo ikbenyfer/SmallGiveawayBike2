@@ -24,6 +24,7 @@
 #include "game/people.h"
 #include "game/vehicles.h"
 #include "game/traffic.h"
+#include "game/weather.h"
 #include "anim/anim.h"
 #include "game/testscene.h"
 #include "platform/gl.h"
@@ -47,6 +48,11 @@ static struct {
     float scale, tod;
     int shot, bench_sec;
 } O;
+
+static float tod_hour(float tod) {   /* 0 = dag (13:00), 1 = schemer (19:40), 2 = nacht (23:30) */
+    if (tod <= 1.0f) return 13.0f + tod * 6.67f;
+    return 19.67f + (tod - 1.0f) * 3.83f;
+}
 
 static void parse_args(int argc, char **argv) {
     O.quality = Q_HIGH;
@@ -124,7 +130,7 @@ static V3 path_at(float t) {
 }
 
 /* ------------------------------------------------------------------ vaste screenshots */
-typedef struct { const char *name; V3 pos, at; float tod; int overlay, ssr_off, person, veh; } Shot;
+typedef struct { const char *name; V3 pos, at; float tod; int overlay, ssr_off, person, veh, wx; } Shot;
 static const Shot SHOTS[] = {
     {"01_dag_straat", {2, 1.7f, -125}, {0, 9, 0}, 0.0f, 0},
     {"02_dag_overzicht", {-30, 55, -150}, {5, 5, 40}, 0.0f, 0},
@@ -160,6 +166,12 @@ static const Shot SHOTS[] = {
     {"32_plein_bomen", {0.0f, 6.0f, -150.0f}, {0.0f, 1.0f, -175.0f}, 0.0f, 0},
     {"33_props_kruising", {-5.0f, 1.7f, -22.0f}, {6.0f, 2.5f, -6.0f}, 0.0f, 0},
     {"34_nacht_lantaarns", {3.0f, 1.8f, -100.0f}, {11.0f, 3.5f, -70.0f}, 2.0f, 0},
+    {"35_regen_dag", {1.5f, 1.6f, -40}, {0, 1.0f, 0}, 0.4f, 0, 0, 0, 0, WX_RAIN},
+    {"36_regen_nacht", {3.0f, 1.6f, -100.0f}, {2.0f, 1.5f, -40.0f}, 2.0f, 0, 0, 0, 0, WX_RAIN},
+    {"37_mist", {-4, 20, -140}, {6, 10, 40}, 0.3f, 0, 0, 0, 0, WX_FOG},
+    {"38_zonsondergang", {-4, 25, -140}, {6, 12, 40}, 1.0f, 0, 0, 0, 0, WX_SUNNY},
+    {"39_bewolkt", {2, 1.7f, -125}, {0, 9, 0}, 0.0f, 0, 0, 0, 0, WX_CLOUDY},
+    {"40_lucht_sterren", {0, 2.0f, -60}, {0, 40.0f, 40}, 2.0f, 0, 0, 0, 0, WX_SUNNY},
 };
 
 /* ------------------------------------------------------------------ overlay */
@@ -186,7 +198,8 @@ static void draw_overlay(SDL_Window *win, float fps, float ms, float ms_max, flo
     snprintf(line, sizeof line, "scherm %dx%d  render %.0f%%  schaduw %d x%d  AO %s  SSR %s  AA %s", w, h, rs->res_scale * 100,
              rs->shadow_res, rs->shadow_cascades, rs->ssao ? "aan" : "uit", rs->ssr ? "aan" : "uit", AAN[rs->aa % 3]);
     r_text(x, y, s, line, 230, 230, 230); y += lh;
-    snprintf(line, sizeof line, "tijd %s   gem. luminantie %.3f   laadtijd %.2f s", tod < 0.5f ? "dag" : (tod < 1.5f ? "schemer" : "nacht"), st->avg_lum, load_s);
+    snprintf(line, sizeof line, "tijd %02d:%02d (T loopt)  weer %s (Y)   gem. luminantie %.3f   laadtijd %.2f s", (int)weather_hour(),
+             (int)(fmodf(weather_hour(), 1.0f) * 60.0f), weather_name(weather_type()), st->avg_lum, load_s);
     r_text(x, y, s, line, 230, 230, 230); y += lh;
     snprintf(line, sizeof line, "%.120s", r_gl_info());
     r_text(x, y, s * 0.8f, line, 170, 170, 170); y += lh;
@@ -262,6 +275,7 @@ int main(int argc, char **argv) {
     }
     log_msg("renderer klaar na %.2f s", util_time() - t_start);
 
+    weather_init(tod_hour(O.tod), WX_SUNNY);
     FreeCam cam = {{2, 1.8f, -140}, 0, 0, 60.0f * SGB_PI / 180.0f};
     cam_look_at(&cam, v3(2, 1.8f, -140), v3(0, 6, 0));
     float tod = O.tod, tod_target = O.tod;
@@ -314,9 +328,11 @@ int main(int argc, char **argv) {
                     break;
                 case SDL_SCANCODE_V: first_person = !first_person; break;
                 case SDL_SCANCODE_G: people_set_player_style(people_player_style() + 1); log_msg("loopstijl: %s", anim_style_name(people_player_style())); break;
-                case SDL_SCANCODE_1: tod_target = 0; break;
-                case SDL_SCANCODE_2: tod_target = 1; break;
-                case SDL_SCANCODE_3: tod_target = 2; break;
+                case SDL_SCANCODE_1: weather_set_hour(13.0f); break;
+                case SDL_SCANCODE_2: weather_set_hour(19.6f); break;
+                case SDL_SCANCODE_3: weather_set_hour(23.5f); break;
+                case SDL_SCANCODE_T: { static int run = 0; run = !run; weather_run_clock(run); break; }
+                case SDL_SCANCODE_Y: weather_set(weather_type() + 1, 0); log_msg("weer: %s", weather_name(weather_type())); break;
                 case SDL_SCANCODE_F5: {
                     RSettings n;
                     rs_preset(&n, (r_settings()->quality + 1) % Q_COUNT);
@@ -428,6 +444,8 @@ int main(int argc, char **argv) {
                 cam_look_at(&cam, cp, ca);
             }
             tod = tod_target = s->tod;
+            weather_set_hour(tod_hour(s->tod));
+            if (weather_type() != s->wx) weather_set(s->wx, 1);
             overlay = s->overlay;
             r_instant_adapt(1);
             static int base_ssr = -1;
@@ -512,7 +530,9 @@ int main(int argc, char **argv) {
         if (tod > tod_target) tod = fmaxf(tod - dt * 0.5f, tod_target);
 
         RLighting lit;
-        testscene_lighting(tod, &lit);
+        weather_update(dt);
+        weather_lighting(&lit);
+        (void)testscene_lighting;
         int nl = 0;
         const RPointLight *lights = testscene_lights(lit.night, &nl);
         static RPointLight all_l[1024];
@@ -525,6 +545,15 @@ int main(int argc, char **argv) {
         testscene_update(&rc, r_settings()->shadow_dist);
         people_prepare(&rc);
         vehicles_prepare(&rc, lit.night);
+        {
+            static RParticle allp[2048];
+            const RParticle *vp;
+            int nv = vehicles_particles(&vp);
+            if (nv > 512) nv = 512;
+            memcpy(allp, vp, sizeof(RParticle) * (size_t)nv);
+            int nr = weather_rain_particles(allp + nv, 1400, rc.pos);
+            r_set_particles(allp, nv + nr);
+        }
         r_render(&rc, &lit, dt);
 
         /* ---------------- fps */

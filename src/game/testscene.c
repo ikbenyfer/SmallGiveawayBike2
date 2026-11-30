@@ -301,8 +301,8 @@ static void build_job(void *unused) {
     }
     for (float x = -140; x < 140; x += 24) {
         if (fabsf(x) < 18) continue;
-        place(treesn[ti++ % 4], x + 6, 0.15f, 11.9f, rng_range(&rng, 0, 6.28f), 0.35f);
-        place(treesn[ti++ % 4], x + 18, 0.15f, -11.9f, rng_range(&rng, 0, 6.28f), 0.35f);
+        if (fabsf(x + 6) > 15) place(treesn[ti++ % 4], x + 6, 0.15f, 11.9f, rng_range(&rng, 0, 6.28f), 0.35f);
+        if (fabsf(x + 18) > 15) place(treesn[ti++ % 4], x + 18, 0.15f, -11.9f, rng_range(&rng, 0, 6.28f), 0.35f);
     }
     for (int i = 0; i < 10; i++) {
         float a = i / 10.0f * 6.28f;

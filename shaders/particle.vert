@@ -15,6 +15,12 @@ void main() {
     float t = iLifeAgeKind.y / max(iLifeAgeKind.x, 1e-3);
     float s = iPosSize.w;
     vec3 p = iPosSize.xyz + (right * c.x + up * c.y) * s;
+    if (iLifeAgeKind.z > 1.5) {   // regenstreep: smal en lang, rechtop
+        p = iPosSize.xyz + right * c.x * 0.006 + vec3(0.0, 1.0, 0.0) * c.y * s;
+    }
+    if (iLifeAgeKind.z > 1.5) {   // regenstreep: smal en lang, rechtop
+        p = iPosSize.xyz + right * c.x * 0.006 + vec3(0.0, 1.0, 0.0) * c.y * s;
+    }
     vC = c;
     vT = t;
     vKind = iLifeAgeKind.z;
