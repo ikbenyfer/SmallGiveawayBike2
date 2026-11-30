@@ -1,9 +1,9 @@
 # STATE
 
 **Laatst bijgewerkt:** 2026-11-30
-**Fase:** development: v0.1.0 (eerste speelbare versie, alle 9 mijlpalen in een eerste versie) uitgebracht als latest
+**Fase:** development: v0.2.0 uit (latest, repo OPENBAAR sinds 30-11 op verzoek van de gebruiker)
 
-## Releases (privé repo, allemaal --latest=false)
+## Releases (repo openbaar sinds 30-11)
 - v0.0.1 renderer-basis · v0.0.2 PBR + Blender-gebouwen + SSR/TAA · v0.0.4 mensen + voertuigen met schade (v0.0.3 overgeslagen: samengevoegd) · v0.1.0 (latest): wijk-props, verkeer, weer, wapens, winkels, 3 missies met Kokoro-stemmen, menu's, geluid (v0.0.5-v0.0.8 samengevoegd)
 
 ## Werkwijze (gebruiker, 30-11)
@@ -32,3 +32,10 @@ LOW 57.3 fps (eis 60: net niet), HIGH 34.8 dag / 31.6 nacht, laden < 3.1 s.
 1. Prestaties: v0.1.0 gemeten LOW 49.1 fps, HIGH 28.6 dag / 26.8 nacht, laden 1.7-4.6 s (eis LOW 60: niet gehaald). Verder: schaduwcascades op LOW beperken, gebouw-LOD in de schaduw, minder lichten op LOW.
 2. Echte wijk Old Giveaway (haven, park, brug, streaming), reflectieprobes.
 3. Gezichten en auto-neus (zwarte wiggen) verfijnen, auto-interieur, ragdolls, meer animaties.
+
+## Stand 30-11 avond (v0.2.0)
+- Grotere stad: `src/game/roads.c` (wegennet), ring + wijken in `testscene.c`; verkeer over het hele net.
+- Steam Deck: CI-job `steamdeck` (ubuntu-22.04), `tools/steamdeck/` (installer + shortcuts.vdf).
+- Launcher deel 1 + 2: `tools/launcher/` (installeert naar %LOCALAPPDATA%\SmallGiveawayBikeLauncher).
+- Gemeten v0.2.0: LOW 42.1, HIGH 25.7 dag / 23.8 nacht. Prestaties moeten omhoog (eis LOW 60).
+- Nog: voetgangers in de nieuwe wijken, missies in de nieuwe wijken, brug, Steam Deck echt testen.
