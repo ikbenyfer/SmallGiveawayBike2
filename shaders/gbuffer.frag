@@ -141,7 +141,7 @@ void main() {
 
     if (window) {
         float lit;
-        bool shop = vUv.y > 1.5;
+        bool shop = vUv.y < -0.5;   // Blender v 2..3 wordt in glTF -2..-1 (v -> 1 - v)
         vec3 room = shop ? shop_interior(vUv, V, T, B, n, lit) : interior(vUv, V, T, B, n, lit);
         float h = hash12(floor(vUv) + 9.1);
         // overdag zie je de kamer gedempt door het glas; 's nachts geeft een bewoonde kamer licht
