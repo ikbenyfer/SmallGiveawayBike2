@@ -235,6 +235,11 @@ def build_body(s, J, R):
     bmesh.ops.smooth_vert(hbm, verts=hbm.verts, factor=0.35, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     hbm.to_mesh(hme)
     hbm.free()
+    # hoofd apart vereenvoudigen (houdt de vormen beter vast dan samen met het lichaam)
+    ntri = sum(len(pp.vertices) - 2 for pp in hme.polygons)
+    dh = hob.modifiers.new("dec", "DECIMATE")
+    dh.ratio = min(1.0, 14000.0 / max(1, ntri))
+    apply_modifiers(hob)
     bo = ob.modifiers.new("uni", "BOOLEAN")
     bo.operation = "UNION"
     bo.object = hob
@@ -610,10 +615,10 @@ def decimated_copy(ob, name, ratio):
     if ratio < 0.999:
         d = c.modifiers.new("dec", "DECIMATE")
         d.ratio = ratio
-        if "keep" in c.vertex_groups:        # gezicht en handen houden meer detail
+        if "keep" in c.vertex_groups and ratio > 0.2:   # gezicht en handen iets meer detail (alleen LOD0/1)
             d.vertex_group = "keep"
             d.invert_vertex_group = True
-            d.vertex_group_factor = 3.0
+            d.vertex_group_factor = 0.6
         # decimate vóór de armature-modifier toepassen
         bpy.context.view_layer.objects.active = c
         while c.modifiers[0].name != "dec":
