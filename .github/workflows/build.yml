@@ -51,6 +51,11 @@ jobs:
           name: data
           path: data/
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: previews
+          path: previews/
+
   windows:
     name: Windows-versie (x64, MinGW, SDL2)
     needs: assets

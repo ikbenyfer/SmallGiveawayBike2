@@ -207,8 +207,8 @@ def build_body(s, J, R):
         sv.radius = R[n]
         sv.use_root = n == "pelvis"
     sub = ob.modifiers.new("sub", "SUBSURF")
-    sub.levels = 2
-    sub.render_levels = 2
+    sub.levels = 3
+    sub.render_levels = 3
     apply_modifiers(ob)
     # hoofd beeldhouwen en het lichaam gladder maken
     bm = bmesh.new()
@@ -545,6 +545,49 @@ for sex in ("m", "f"):
             BODIES.append((sex, build, round(H, 2)))
 
 
+def preview(name, lod0, hair, J):
+    """Kleiweergave (Cycles, CPU) van het hele lichaam en het gezicht, om de vorm te beoordelen."""
+    prev = os.path.join(os.path.dirname(OUT.rstrip("/")), "previews")
+    os.makedirs(prev, exist_ok=True)
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = 24
+    sc.cycles.device = "CPU"
+    sc.render.resolution_x, sc.render.resolution_y = 640, 800
+    clay = bpy.data.materials.new("clay")
+    clay.use_nodes = True
+    clay.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.75, 0.62, 0.55, 1)
+    clay.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.6
+    hairm = bpy.data.materials.new("hairclay")
+    hairm.use_nodes = True
+    hairm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.08, 0.05, 0.03, 1)
+    for ob in (lod0, hair):
+        ob.data.materials.clear()
+    lod0.data.materials.append(clay)
+    hair.data.materials.append(hairm)
+    for o in sc.objects:
+        o.hide_render = o.type == "MESH" and o not in (lod0, hair)
+    w = bpy.data.worlds.new("w")
+    w.use_nodes = True
+    w.node_tree.nodes["Background"].inputs["Color"].default_value = (0.35, 0.38, 0.42, 1)
+    sc.world = w
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    sun.data.energy = 3.0
+    sun.rotation_euler = (math.radians(50), 0, math.radians(-35))
+    link(sun)
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    link(cam)
+    sc.camera = cam
+    for tag, pos, tgt, lens in (("body", Vector((0.9, -3.2, 1.0)), Vector((0, 0, 0.9)), 50),
+                                ("face", Vector((0.18, -0.55, J["head"].z + 0.02)), J["head"] + Vector((0, -0.05, 0)), 85)):
+        cam.location = pos
+        cam.data.lens = lens
+        d = (tgt - pos).normalized()
+        cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+        sc.render.filepath = os.path.join(prev, "%s_%s.png" % (name, tag))
+        bpy.ops.render.render(write_still=True)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     rows = []
@@ -595,6 +638,8 @@ def main():
             name, hi, tri_count(lod0), tri_count(lod1), tri_count(lod2), "auto" if ok else "envelope",
             ",".join(str(tri_count(h)) for h in hairs)))
         rows.append("%s %s %s %.2f" % (name, sex, build, H))
+        if bi in (2, 8):
+            preview(name, lod0, hairs[5 if sex == "f" else 3], J)
     with open(os.path.join(OUT, "humans.txt"), "w", newline="\n") as f:
         f.write("\n".join(rows) + "\n")
 
