@@ -8,34 +8,31 @@ Het vervolg op Small Giveaway Bike 1: een eigen open-wereldgame in **Big Giveawa
 - **Bouwen:** alleen via GitHub Actions (MinGW-w64 op Ubuntu). Lokaal hoeft niets geïnstalleerd te worden.
 - **Platform nu:** Windows x64. Andere platforms komen na v0.1.0.
 
-## Status: v0.0.1 (mijlpaal 1 van 8, renderer-basis)
+## Status: v0.1.0 (eerste speelbare versie)
 
-Dit is **nog geen spel**. Het is een testscène die laat zien dat de nieuwe renderer werkt.
+Een eerste speelbare versie: één stuk van de stad met drie missies. Nog geen volledig spel.
 
-### Wat er al is
-- Deferred renderer met G-buffer (albedo + AO, normaal, ruwheid/metaal, emissie, diepte)
-- HDR (RGBA16F), automatische belichting (eye adaptation), ACES-tonemapping, kleurgrading via een 3D-LUT (licht ontkleurd, warm)
-- Zonschaduw in 2–4 cascades met zachte randen (PCF, en PCSS vanaf HIGH)
-- SSAO op halve resolutie met bilaterale blur (geen ruis, geen halo)
-- Honderden puntlichten tegelijk (de testscène heeft er ongeveer 160)
-- Dag, schemer en nacht met vloeiende overgangen; 's nachts gaan ramen, lantaarns en neon aan
-- Eenvoudige lucht en hoogte- en afstandsmist
-- Kwaliteit LOW, MEDIUM, HIGH, ULTRA en ULTRA+ (F5)
-- F3-overlay: fps, frametijd, draw calls, driehoeken, RAM en videogeheugen
-- Laden op achtergrondthreads; het venster blijft altijd reageren
+### Wat er is
+- **Renderer:** deferred met HDR, automatische belichting, ACES, kleurgrading, zonschaduw in cascades (PCSS), SSAO, SSR, TAA, bloom, lens flare, bewegingsonscherpte, scherptediepte, korrel, regendruppels op de lens, fysieke lucht met wolken, maan en sterren, natte straten met plassen
+- **Stad:** gebouwen, winkels met interieur, bomen, lantaarns, verkeerslichten en straatmeubilair (alle modellen in Blender gemaakt via scripts in CI)
+- **Mensen:** speler en 60 voetgangers met skelet, gezicht, haar, kleding, 9 loopstijlen, vluchten en omvallen
+- **Voertuigen:** fietsen, motoren en auto's met interieur, lichten, schade (deuken, loshangende en losvallende delen, rook en vuur)
+- **Verkeer en politie:** rijstroken, verkeerslichten, afslaan en voorrang; politie met 1–3 sterren
+- **Weer en tijd:** zon, bewolkt, mist en regen; doorlopende dag en nacht
+- **Wapens en winkels:** 4 eigen wapens (Hollis P9, Vektor 45, Ranger AR, Brakk 12), kopen in winkels, een overval op de Mart, spuitgarage
+- **Missies:** 3 missies met cutscenes en ingesproken stemmen
+- **Menu's:** hoofdmenu, pauze, instellingen (grafisch, geluid, toetsen), kaart en minikaart, opslaan en laden, controller
+- **Geluid:** eigen mixer met motor per toerental, banden, schoten, inslagen, sirenes, voetstappen en omgeving
 
-### Wat nog komt (zie `docs/plan-v0.1.0.md`)
-2. PBR-textures (procedureel) en de eerste echte gebouwen, SSR, TAA
-3. De wijk Old Giveaway (Freebie Heights, Raffle Row, Prize Docks, Bonus Park, Jackpot Bridge), bomen en straatmeubilair
-4. Mensen met skelet, huid, haar, kleding en animaties
-5. Voertuigen met interieur en schade
-6. Verkeer, voetgangers en politie
-7. Weer (regen, mist), volledige dag/nacht, atmosfeer, volumetrisch licht en de rest van de nabewerking
-8. Drie missies, menu's en geluid → daarna **v0.1.0**
+### Wat nog komt
+- De rest van Old Giveaway (haven, park, brug) en het streamen van een grotere stad
+- Fijnere gezichten, betere neus en interieur van de auto's, ragdolls, meer animaties
+- Reflectieprobes, LOW op minstens 60 fps op een iGPU
 
 ### Eerlijk
-- Alles in de testscène is nog placeholder-geometrie (dozen, bollen, cilinders) met eenvoudige patronen in de shader. Het ziet er nog niet uit als GTA IV. Deze mijlpaal gaat over licht en schaduw, niet over modellen.
-- Gemeten prestaties staan in de release-notes. De testscène is veel lichter dan de echte stad wordt.
+- Het ziet er beter uit dan deel 1, maar het is geen GTA IV en zeker niet fotorealistisch. Gezichten en sommige auto-onderdelen zijn nog grof.
+- De stemmen zijn gemaakt met Kokoro (lokaal) en zijn Engels, want Kokoro spreekt geen Nederlands. De ondertitels zijn Nederlands.
+- Gemeten prestaties staan in de release-notes.
 
 ## Spelen
 Download `SmallGiveawayBike2-Windows.zip` uit de nieuwste release, pak hem uit en start `SmallGiveawayBike2.exe`. De besturing staat in `LEESMIJ.txt`.
