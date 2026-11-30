@@ -55,7 +55,7 @@ vec3 clip_aabb(vec3 h, vec3 mn, vec3 mx) {
 }
 
 void main() {
-    vec3 cur = tm(texture(uCur, vUv).rgb);
+    vec3 cur = tm(max(texture(uCur, vUv).rgb, vec3(0.0)));
     float d = 1.0;
     float dyn = 0.0;
     vec3 m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e9), mx = vec3(-1e9);
@@ -92,5 +92,7 @@ void main() {
     float lc = cy.x, lh = hist.x;
     a *= mix(1.0, 0.6, clamp(1.0 - abs(lc - lh) / max(max(lc, lh), 0.2), 0.0, 1.0));
     vec3 res = mix(hist, cy, a);
-    oColor = vec4(itm(ycocg2rgb(res)), 1.0);
+    vec3 outc = clamp(ycocg2rgb(res), vec3(0.0), vec3(0.995));   // binnen het getonemapte bereik blijven (geen uitschieters)
+    if (any(isnan(outc))) outc = clamp(cur, vec3(0.0), vec3(0.995));
+    oColor = vec4(itm(outc), 1.0);
 }

@@ -476,7 +476,11 @@ static void run_job(Job *j) {
             free(enc);
         }
     }
+    double t0 = util_time();
     if (j->ok) j->out = build_tile(&td, j->wx0, j->wzS);
+    log_msg("REAL NL: tegel %d,%d (%s) %d gebouwen, %d wegen, %d vertices in %.0f ms", j->tx, j->ty,
+            j->src == 1 ? "pakket" : (j->src == 2 ? "bewaard" : (j->src == 3 ? "internet" : "-")), td.nb, td.nr,
+            j->out ? j->out->md.nv : 0, (util_time() - t0) * 1000.0);
     td_free(&td);
 }
 

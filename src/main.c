@@ -934,7 +934,9 @@ int main(int argc, char **argv) {
             }
         }
         if (O.shot) {
-            int hold = SHOTS[shot_i].person == 8 && (nl_wait || nl_loading() > 0) && shot_frame < 1200;
+            static double hold_t0 = 0;
+            if (SHOTS[shot_i].person == 8 && hold_t0 == 0) hold_t0 = util_time();
+            int hold = SHOTS[shot_i].person == 8 && (nl_wait || nl_loading() > 0) && util_time() - hold_t0 < 300.0;
             if (hold) shot_frame++;
             else if (shot_frame > 4) shot_frame = 3;
             if (!hold && ++shot_frame >= 4) {
