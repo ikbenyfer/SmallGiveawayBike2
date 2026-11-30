@@ -52,8 +52,9 @@ void main() {
             float h = hash12(cell + vEmis.a * 13.7);
             albedo *= 0.82 + 0.3 * fbm(vec2(along, p.y) * 1.7);
             // lichte rand rond het raam (kozijn)
-            float frame = (f.x > 0.17 && f.x < 0.83 && f.y > 0.22 && f.y < 0.88) && !win ? 1.0 : 0.0;
+            float frame = (f.x > 0.17 && f.x < 0.83 && f.y > 0.22 && f.y < 0.88 && p.y > 3.0) && !win ? 1.0 : 0.0;
             albedo = mix(albedo, vec3(0.55), frame * 0.6);
+            if (p.y < 3.0) albedo *= 0.55;   // plint / winkelpui (echte puien komen in mijlpaal 2)
             if (win) {
                 albedo = vec3(0.03, 0.035, 0.04);
                 rough = 0.06;

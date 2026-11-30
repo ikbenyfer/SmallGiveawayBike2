@@ -20,7 +20,7 @@ vec3 aces(vec3 c) { return clamp(ACES_OUT * rrt_odt(ACES_IN * c), 0.0, 1.0); }
 float exposure_from(float log_avg) {
     float L = exp(log_avg);
     // automatische "key": donkere scènes mogen donker blijven (nacht blijft nacht)
-    float key = clamp(1.03 - 2.0 / (2.0 + log(L + 1.0) / log(10.0)), 0.11, 0.24);
+    float key = clamp(1.03 - 2.0 / (2.0 + log(L + 1.0) / log(10.0)), 0.065, 0.24);
     return clamp(key / max(L, 1e-4), 0.05, 12.0);
 }
 

@@ -61,7 +61,7 @@ static void street_lamp(float x, float z, float side) {
     if (arm) arm->metal = 0.9f;
     RInstance *head = box(x - side * 1.1f, 5.85f, z, 0.5f, 0.15f, 0.3f, 0.9f, 0.85f, 0.7f, 0.3f, 0);
     if (head) { head->emis_color[0] = 1.0f; head->emis_color[1] = 0.75f; head->emis_color[2] = 0.45f; head->emissive = -1; }
-    lamp(x - side * 1.1f, 5.6f, z, 16.0f, 1.0f, 0.72f, 0.42f, 140.0f, 0);
+    lamp(x - side * 1.1f, 5.6f, z, 16.0f, 1.0f, 0.72f, 0.42f, 90.0f, 0);
 }
 
 static void building(unsigned *rng, float x, float z, float w, float d, float h) {
@@ -182,9 +182,9 @@ static void build_job(void *unused) {
             if (row == 0) add(MESH_SPHERE, m, 0.65f, 0.08f, 0.06f, rough, 0.0f, 0);
             else add(MESH_SPHERE, m, 0.95f, 0.72f, 0.38f, rough, 1.0f, 0);
         }
-    for (int i = 0; i < 4; i++) {
-        street_lamp(-27.0f + i * 18.0f, pz + 18.0f, 1);
-        street_lamp(-18.0f + i * 18.0f, pz - 18.0f, -1);
+    for (int i = 0; i < 3; i++) {   /* langs de randen van het plein */
+        street_lamp(29.0f, pz - 12.0f + i * 12.0f, 1);
+        street_lamp(-29.0f, pz - 12.0f + i * 12.0f, -1);
     }
     /* kisten en een bank voor schaduw en AO */
     box(14, 0.12f, pz + 8, 1.2f, 1.2f, 1.2f, 0.45f, 0.32f, 0.2f, 0.8f, 0);
