@@ -386,6 +386,79 @@ def alu(out):
     return 1.0
 
 
+def skin(out):
+    """Huid: poriën, fijne lijntjes, lichte kleurvariatie (de tint komt per persoon uit de shader)."""
+    pores = (value_noise(N // 2, 141) > 0.72).astype(np.float32) * value_noise(N // 3, 142)
+    fine = value_noise(N // 4, 143)
+    blot = fbm(6, 144, 5)
+    tone = 0.78 + 0.08 * (blot - 0.5)
+    albedo = np.stack([tone * 1.0, tone * 0.93, tone * 0.88], -1) * (1 - 0.06 * pores)[..., None]
+    height = 0.5 - pores * 0.5 + fine * 0.2 + blot * 0.1
+    save(out, "skin", albedo, height, 0.55 + 0.1 * fine + 0.1 * pores, np.zeros_like(tone), 2.5)
+    return 0.12
+
+
+def hair(out):
+    """Haarkaarten: lokken met alpha. Vier varianten naast elkaar (u 0-0.25, ...)."""
+    y, x = coords()
+    a = np.zeros((N, N), np.float32)
+    shade = np.zeros((N, N), np.float32)
+    r = rng(151)
+    for strip in range(4):
+        for k in range(70):
+            cx = (strip + r.uniform(0.08, 0.92)) / 4.0
+            wid = r.uniform(0.0015, 0.004)
+            wav = r.uniform(0.0, 0.01)
+            ln = r.uniform(0.6, 1.0)
+            xx = cx + wav * np.sin(y * r.uniform(8, 20) + r.uniform(0, 6))
+            d = np.abs(x - xx)
+            m = (1 - sstep(wid * 0.3, wid, d)) * (y < ln) * (1 - sstep(ln - 0.15, ln, y))
+            a = np.maximum(a, m)
+            shade = np.maximum(shade, m * r.uniform(0.6, 1.0))
+    a = a * (1 - sstep(0.85, 1.0, y))
+    tone = 0.55 + 0.45 * shade
+    albedo = np.stack([tone, tone, tone], -1)
+    height = shade * 0.5
+    save(out, "hair", albedo, height, 0.45 + 0.2 * (1 - shade), np.zeros_like(tone), 2.0, alpha=a)
+    return 1.0
+
+
+def cotton(out):
+    y, x = coords()
+    weave = (np.sin(x * N * 0.9) * np.sin(y * N * 0.9)) * 0.5 + 0.5
+    n = fbm(8, 161, 5)
+    wr = fbm(3, 162, 4)
+    wrinkles = np.abs(np.sin((x * 3 + wr * 2.5) * np.pi * 2)) ** 3
+    tone = 0.78 + 0.08 * (n - 0.5)
+    albedo = np.stack([tone, tone, tone], -1) * (0.95 + 0.05 * weave)[..., None]
+    height = weave * 0.15 + wrinkles * 0.6 + n * 0.2
+    save(out, "cotton", albedo, height, 0.85 + 0.05 * weave, np.zeros_like(tone), 3.0)
+    return 0.6
+
+
+def denim(out):
+    y, x = coords()
+    twill = np.sin((x + y) * N * 0.7) * 0.5 + 0.5
+    n = fbm(10, 171, 5)
+    fade = sstep(0.5, 0.9, fbm(3, 172, 4))
+    wr = np.abs(np.sin((y * 4 + fbm(4, 173, 3) * 2) * np.pi * 2)) ** 4
+    t = np.clip(0.35 * twill + 0.3 * n + 0.3 * fade, 0, 1)
+    albedo = mix_col(col(130, 140, 160), col(215, 220, 230), t)
+    height = twill * 0.25 + wr * 0.5 + n * 0.15
+    save(out, "denim", albedo, height, 0.9 - 0.05 * twill, np.zeros_like(t), 3.5)
+    return 0.5
+
+
+def leather(out):
+    d1, edge, cid = voronoi(60, 181)
+    n = fbm(8, 182, 5)
+    grain = 1 - sstep(0.0, 0.08, edge)
+    tone = 0.75 + 0.1 * (cid - 0.5) + 0.1 * (n - 0.5)
+    albedo = np.stack([tone, tone, tone], -1) * (1 - 0.15 * grain)[..., None]
+    save(out, "leather", albedo, (1 - grain) * 0.4 + n * 0.2, 0.45 + 0.2 * grain, np.zeros_like(tone), 3.0)
+    return 0.3
+
+
 def detail(out):
     """Fijne detail-normal (dichtbij), algemeen bruikbaar."""
     h = value_noise(N // 2, 131) * 0.5 + value_noise(N // 4, 132) * 0.3 + value_noise(N // 8, 133) * 0.2
@@ -413,6 +486,11 @@ MATERIALS = [
     ("frame_white", lambda o: frame_paint(o, "frame_white", col(214, 210, 198), 251)),
     ("frame_dark", lambda o: frame_paint(o, "frame_dark", col(40, 44, 42), 261)),
     ("alu", alu),
+    ("skin", skin),
+    ("hair", hair),
+    ("cotton", cotton),
+    ("denim", denim),
+    ("leather", leather),
 ]
 
 
