@@ -459,6 +459,44 @@ def leather(out):
     return 0.3
 
 
+def bark(out):
+    y, x = coords()
+    ridges = np.abs(np.sin((x * 9 + value_noise(6, 191) * 1.5) * np.pi)) ** 0.6
+    n = fbm(10, 192, 5)
+    cracks = 1 - sstep(0.0, 0.12, np.abs(np.sin((x * 9 + value_noise(6, 191) * 1.5) * np.pi)))
+    tone = 0.32 + 0.12 * (n - 0.5) - 0.15 * cracks
+    albedo = np.stack([tone * 1.0, tone * 0.82, tone * 0.66], -1)
+    moss = sstep(0.62, 0.8, fbm(4, 193, 4))
+    albedo = albedo * (1 - moss[..., None] * 0.6) + col(50, 70, 30)[None, None, :] * (moss * 0.6)[..., None]
+    save(out, "bark", albedo, ridges * 0.6 + n * 0.3 - cracks * 0.4, 0.9, np.zeros_like(n), 8.0)
+    return 1.2
+
+
+def leaves(out):
+    """Bladkaart: losse blaadjes (ellipsen met nerf) met alpha, wisselende groentinten."""
+    y, x = coords()
+    a = np.zeros((N, N), np.float32)
+    shade = np.zeros((N, N), np.float32)
+    r = rng(201)
+    for k in range(140):
+        cx, cy = r.uniform(0.08, 0.92), r.uniform(0.08, 0.92)
+        ang = r.uniform(0, np.pi)
+        sx, sy = r.uniform(0.035, 0.06), r.uniform(0.018, 0.03)
+        dx, dy = x - cx, y - cy
+        u = dx * np.cos(ang) + dy * np.sin(ang)
+        v = -dx * np.sin(ang) + dy * np.cos(ang)
+        d = (u / sx) ** 2 + (v / sy) ** 2
+        m = (d < 1.0).astype(np.float32)
+        vein = 1 - sstep(0.0, 0.08, np.abs(v / sy))
+        newer = m > a
+        shade = np.where(newer, r.uniform(0.6, 1.0) * (1 - 0.25 * vein) * (1 - 0.3 * np.clip(d, 0, 1)), shade)
+        a = np.maximum(a, m)
+    t = shade
+    albedo = mix_col(col(28, 52, 14), col(92, 120, 34), np.clip(t, 0, 1))
+    save(out, "leaves", albedo, shade * 0.4, 0.6 + 0.2 * (1 - shade), np.zeros_like(t), 2.0, alpha=a)
+    return 1.0
+
+
 def detail(out):
     """Fijne detail-normal (dichtbij), algemeen bruikbaar."""
     h = value_noise(N // 2, 131) * 0.5 + value_noise(N // 4, 132) * 0.3 + value_noise(N // 8, 133) * 0.2
@@ -491,6 +529,11 @@ MATERIALS = [
     ("cotton", cotton),
     ("denim", denim),
     ("leather", leather),
+    ("bark", bark),
+    ("leaves", leaves),
+    ("paint_red", lambda o: metal_painted(o, "paint_red", col(150, 22, 16), 271)),
+    ("sign_white", lambda o: frame_paint(o, "sign_white", col(225, 225, 220), 281)),
+    ("sign_green", lambda o: frame_paint(o, "sign_green", col(20, 90, 50), 291)),
 ]
 
 
