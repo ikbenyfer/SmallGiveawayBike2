@@ -86,7 +86,7 @@ def head_sdf(P, c, f, fat):
         d = smax(d, -ell(P, C(sx * 0.0855, 0.006, -0.001), np.array([0.0042, 0.0125, 0.02]) * s), 0.0025)
         d = smax(d, -sph(P, C(sx * 0.079, 0.0, -0.004), 0.0045 * s), 0.002)                    # gehoorgang
     # nek (loopt naar beneden het lichaam in)
-    d = smin(d, cap(P, C(0, 0.012, -0.075), C(0, 0.018, -0.21), 0.05 * s * (0.9 + 0.1 * fat), 0.046 * s), 0.03)
+    d = smin(d, cap(P, C(0, 0.012, -0.075), C(0, 0.022, -0.27), 0.05 * s * (0.9 + 0.1 * fat), 0.058 * s), 0.03)
     return d
 
 
@@ -167,7 +167,7 @@ def surface_nets(F, origin, h):
 
 def build_head(c, f, fat, h=0.002):
     c = np.asarray(c, np.float32)
-    lo = c + np.array([-0.115, -0.14, -0.235], np.float32)
+    lo = c + np.array([-0.115, -0.14, -0.29], np.float32)
     hi = c + np.array([0.115, 0.125, 0.135], np.float32)
     n = np.ceil((hi - lo) / h).astype(int) + 1
     xs = lo[0] + np.arange(n[0], dtype=np.float32) * h

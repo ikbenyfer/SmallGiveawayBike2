@@ -240,12 +240,12 @@ def build_body(s, J, R):
     dh = hob.modifiers.new("dec", "DECIMATE")
     dh.ratio = min(1.0, 14000.0 / max(1, ntri))
     apply_modifiers(hob)
-    bo = ob.modifiers.new("uni", "BOOLEAN")
-    bo.operation = "UNION"
-    bo.object = hob
-    bo.solver = "EXACT"
-    apply_modifiers(ob)
-    bpy.data.objects.remove(hob)
+    # samenvoegen (de nek van het hoofd steekt de romp in; een boolean bleek niet betrouwbaar)
+    bpy.ops.object.select_all(action="DESELECT")
+    hob.select_set(True)
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.join()
     print("hoofd: %d vertices uit surface nets" % len(hv))
     bm = bmesh.new()
     bm.from_mesh(ob.data)
